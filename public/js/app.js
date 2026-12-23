@@ -251,8 +251,9 @@ function renderLiveFeed() {
 
   ensureLiveVideoControls();
 
-  document.getElementById('stream-backup-wrap').classList.toggle('hidden', !ls.backupUrl);
-  document.getElementById('switch-backup-btn').textContent = usingBackupStream ? 'Back to Primary Feed' : 'Switch Backup Feed';
+  document.getElementById('stream-backup-wrap')?.classList.toggle('hidden', !ls.backupUrl);
+  const backupBtn = document.getElementById('switch-backup-btn');
+  if (backupBtn) backupBtn.textContent = usingBackupStream ? 'Back to Primary Feed' : 'Switch Backup Feed';
 
   const activeUrl = usingBackupStream && ls.backupUrl ? ls.backupUrl : ls.url;
   const streamKey = `${ls.sourceType}|${activeUrl}|${ls.posterText}|${ls.isLive}`;
@@ -283,16 +284,6 @@ function renderLiveFeed() {
   for (const [k, v] of Object.entries(state.reactions || {})) {
     const el = document.querySelector(`[data-count="${k}"]`);
     if (el) el.textContent = Number(v || 0).toLocaleString();
-  }
-
-  // Now Playing & Up Next
-  const cur = state.currentProgramItem;
-  if (cur) {
-    document.getElementById('now-playing-title').textContent = `LIVE NOW: ${cur.title}`;
-    document.getElementById('now-playing-meta').textContent = `${cur.time}${cur.presenter ? ` • Presenter: ${cur.presenter}` : ''}`;
-  } else {
-    document.getElementById('now-playing-title').textContent = 'Subisu 26th Anniversary Celebration';
-    document.getElementById('now-playing-meta').textContent = state.meta.eventDisplayDate || '';
   }
 
   // On Stage & Up Next — Enhanced Live Broadcast Rundown

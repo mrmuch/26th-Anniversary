@@ -11,7 +11,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/css/tokens.css">
   <link rel="stylesheet" href="/css/base.css">
-  <link rel="stylesheet" href="/css/app.css?v=20261223b">
+  <link rel="stylesheet" href="/css/app.css?v=20261223d">
 </head>
 <body>
   <a href="#main-content" class="visually-hidden">Skip to main content</a>
@@ -142,8 +142,10 @@
             </p>
           </div>
           <div class="flex flex-wrap gap-2">
+            <span id="stream-backup-wrap" class="hidden">
+              <button id="switch-backup-btn" type="button" class="btn btn-outline btn-sm">Switch Backup Feed</button>
+            </span>
             <button id="reload-stream-btn" type="button" class="btn btn-outline btn-sm">↻ Refresh Feed</button>
-       
           </div>
         </div>
 
@@ -167,16 +169,6 @@
                 <h3>Broadcast Standby</h3>
                 <p>The live feed will begin shortly. Stay on this page.</p>
               </div>
-            </div>
-
-            <div class="now-playing-bar">
-              <div class="now-playing-info">
-                <strong id="now-playing-title">Ready to Begin — Subisu 26th Anniversary</strong>
-                <span id="now-playing-meta">Program schedule: 8:30 AM – 2:00 PM NPT</span>
-              </div>
-              <span id="stream-backup-wrap" class="hidden">
-                <button id="switch-backup-btn" type="button" class="btn btn-ghost-dark btn-sm">Switch Backup Feed</button>
-              </span>
             </div>
 
             <div id="sec-reactions" class="reactions-bar">
@@ -359,19 +351,21 @@
               <!-- Overall Rating Hero Control -->
               <fieldset class="fb-overall-box">
                 <legend class="visually-hidden">Overall Celebration Rating (required)</legend>
-                <div class="fb-overall-head">
-                  <div>
-                    <span class="fb-label">Overall Celebration Rating <span style="color:var(--danger);" aria-hidden="true">*</span></span>
+                <div class="fb-overall-row">
+                  <div class="fb-overall-copy">
+                    <div class="fb-overall-title-row">
+                      <span class="fb-label">Overall Celebration Rating <span style="color:var(--danger);" aria-hidden="true">*</span></span>
+                      <output id="fb-rating-label" for="star5 star4 star3 star2 star1" class="fb-rating-pill">Select a rating</output>
+                    </div>
                     <p class="fb-hint">How would you rate today's 26th Anniversary celebration?</p>
                   </div>
-                  <output id="fb-rating-label" for="star5 star4 star3 star2 star1" class="fb-rating-pill">Select a rating</output>
-                </div>
-                <div class="star-rating star-rating-lg" role="radiogroup" aria-label="Overall rating out of 5 stars">
-                  <input type="radio" name="rating" id="star5" value="5" required><label for="star5" title="5 stars — Outstanding">★</label>
-                  <input type="radio" name="rating" id="star4" value="4"><label for="star4" title="4 stars — Very Good">★</label>
-                  <input type="radio" name="rating" id="star3" value="3"><label for="star3" title="3 stars — Good">★</label>
-                  <input type="radio" name="rating" id="star2" value="2"><label for="star2" title="2 stars — Fair">★</label>
-                  <input type="radio" name="rating" id="star1" value="1"><label for="star1" title="1 star — Needs Improvement">★</label>
+                  <div class="star-rating star-rating-lg" role="radiogroup" aria-label="Overall rating out of 5 stars">
+                    <input type="radio" name="rating" id="star5" value="5" required><label for="star5" title="5 stars — Outstanding">★</label>
+                    <input type="radio" name="rating" id="star4" value="4"><label for="star4" title="4 stars — Very Good">★</label>
+                    <input type="radio" name="rating" id="star3" value="3"><label for="star3" title="3 stars — Good">★</label>
+                    <input type="radio" name="rating" id="star2" value="2"><label for="star2" title="2 stars — Fair">★</label>
+                    <input type="radio" name="rating" id="star1" value="1"><label for="star1" title="1 star — Needs Improvement">★</label>
+                  </div>
                 </div>
                 <div id="rating-error" class="fb-field-error hidden" role="alert">Please select an overall star rating before submitting.</div>
               </fieldset>
@@ -425,34 +419,33 @@
               </div>
 
               <!-- Participant Details -->
-              <div class="form-row-2">
+              <div class="fb-details-row">
                 <div class="field">
-                  <label for="fb-name">Your Name <span class="text-muted text-xs">(auto-filled from Google)</span></label>
+                  <label for="fb-name">Your Name <span class="text-muted text-xs">(from Google)</span></label>
                   <input id="fb-name" name="name" type="text" class="input" maxlength="100" autocomplete="name" placeholder="e.g., Sita Gurung">
                 </div>
                 <div class="field">
                   <label for="fb-emp">Employee ID <span class="text-muted text-xs">(optional)</span></label>
                   <input id="fb-emp" name="empCode" type="text" class="input" maxlength="30" autocorrect="off" autocapitalize="characters" spellcheck="false" placeholder="e.g., E06031">
                 </div>
-              </div>
-
-              <div class="field">
-                <label for="fb-dept">Department / Region <span class="text-muted text-xs">(optional)</span></label>
-                <input id="fb-dept" name="department" type="text" class="input" maxlength="100" list="dept-options" placeholder="Select or type your department">
-                <datalist id="dept-options">
-                  <option value="Technical Operation Department"></option>
-                  <option value="Engineering Department"></option>
-                  <option value="Retail Business"></option>
-                  <option value="Enterprise Business"></option>
-                  <option value="Customer Experience"></option>
-                  <option value="Finance &amp; Procurement Department"></option>
-                  <option value="Human Resource Department"></option>
-                  <option value="Business Operation Department"></option>
-                  <option value="Marketing &amp; Growth Team"></option>
-                  <option value="Far Western Region"></option>
-                  <option value="Central Region"></option>
-                  <option value="Eastern Region"></option>
-                </datalist>
+                <div class="field fb-dept-field">
+                  <label for="fb-dept">Department / Region <span class="text-muted text-xs">(optional)</span></label>
+                  <input id="fb-dept" name="department" type="text" class="input" maxlength="100" list="dept-options" placeholder="e.g., Retail Business">
+                  <datalist id="dept-options">
+                    <option value="Technical Operation Department"></option>
+                    <option value="Engineering Department"></option>
+                    <option value="Retail Business"></option>
+                    <option value="Enterprise Business"></option>
+                    <option value="Customer Experience"></option>
+                    <option value="Finance &amp; Procurement Department"></option>
+                    <option value="Human Resource Department"></option>
+                    <option value="Business Operation Department"></option>
+                    <option value="Marketing &amp; Growth Team"></option>
+                    <option value="Far Western Region"></option>
+                    <option value="Central Region"></option>
+                    <option value="Eastern Region"></option>
+                  </datalist>
+                </div>
               </div>
 
               <div class="field">
@@ -463,21 +456,21 @@
                 <textarea id="fb-comment" name="comment" class="textarea fb-textarea" maxlength="1000" placeholder="Share what you loved, suggestions for next year, or a congratulatory message..."></textarea>
               </div>
 
-              <label class="fb-wish-tile toggle-switch">
-                <input id="fb-share-wish" type="checkbox" name="shareAsWish">
-                <span class="fb-wish-text">
-                  <strong>Also post to the Wishes Wall</strong>
-                  <small>Your comment will appear publicly after organizer review</small>
-                </span>
-              </label>
+              <div class="fb-action-bar">
+                <label class="fb-wish-tile toggle-switch">
+                  <input id="fb-share-wish" type="checkbox" name="shareAsWish">
+                  <span class="fb-wish-text">
+                    <strong>Also post to the Wishes Wall</strong>
+                    <small>Shown publicly after organizer review</small>
+                  </span>
+                </label>
 
-              <div class="fb-submit-row">
                 <button id="fb-submit-btn" type="submit" class="btn btn-primary fb-submit-btn">
                   <span>Submit Verified Feedback</span>
                   <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>
                 </button>
-                <span id="fb-status" class="fb-status-msg" role="status" aria-live="polite"></span>
               </div>
+              <span id="fb-status" class="fb-status-msg" role="status" aria-live="polite"></span>
             </form>
           </div>
 
@@ -611,6 +604,6 @@
     </form>
   </dialog>
 
-  <script type="module" src="/js/app.js?v=20261223b"></script>
+  <script type="module" src="/js/app.js?v=20261223d"></script>
 </body>
 </html>
