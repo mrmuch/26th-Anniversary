@@ -1749,7 +1749,16 @@ function renderFeedbackTab(el) {
                   (f) => `
                 <tr>
                   <td class="text-xs" style="white-space:nowrap;">${formatTimeAgo(f.createdAt)}</td>
-                  <td><strong>${escapeHtml(f.name)}</strong><div class="text-xs text-muted">${escapeHtml(f.empCode)}</div></td>
+                  <td>
+                    <div class="flex items-center gap-2">
+                      ${f.picture ? `<img src="${escapeHtml(f.picture)}" alt="" style="width:28px;height:28px;border-radius:999px;object-fit:cover;" referrerpolicy="no-referrer">` : ''}
+                      <div>
+                        <strong>${escapeHtml(f.name)}</strong>
+                        ${f.googleVerified ? '<span class="badge badge-green" style="font-size:0.65rem;padding:0.1rem 0.4rem;margin-inline-start:0.35rem;">✓ Google</span>' : ''}
+                        <div class="text-xs text-muted">${escapeHtml([f.email, f.empCode].filter(Boolean).join(' • '))}</div>
+                      </div>
+                    </div>
+                  </td>
                   <td class="text-xs">${escapeHtml(f.department)}</td>
                   <td><span class="badge badge-gold">${f.rating} ★</span></td>
                   <td class="text-sm">${escapeHtml(f.comment || '—')}</td>
@@ -1774,7 +1783,38 @@ function renderFeedbackTab(el) {
 
 // 10. SETTINGS & BACKUP
 function renderSettingsTab(el) {
+  const auth = adminState.feedbackAuth || { enabled: false, storedClientId: '', storedRequireGoogleAuth: true, storedAllowedDomain: '', envOverride: false };
+  const originUrl = window.location.origin;
   el.innerHTML = `
+    <div class="admin-panel">
+      <div class="panel-head">
+        <h2>Google Sign-In for Feedback</h2>
+        <span class="badge ${auth.enabled ? 'badge-green' : 'badge-amber'}">${auth.enabled ? 'Active' : 'Needs Client ID'}</span>
+      </div>
+      <form id="gauth-form" class="admin-form-grid" style="max-inline-size:44rem;">
+        <div class="field col-span-full">
+          <label for="ga-client-id">Google OAuth 2.0 Web Client ID</label>
+          <input id="ga-client-id" type="text" class="input" value="${escapeHtml(auth.storedClientId || '')}" placeholder="1234567890-xxxxxxxx.apps.googleusercontent.com" autocomplete="off">
+          <span class="text-xs text-muted">${auth.envOverride ? '⚠ Currently overridden by GOOGLE_CLIENT_ID environment variable.' : 'Paste your Web Client ID from Google Cloud Console → APIs &amp; Services → Credentials.'}</span>
+        </div>
+        <div class="field">
+          <label for="ga-domain">Allowed Email Domain <span class="text-xs text-muted">(optional)</span></label>
+          <input id="ga-domain" type="text" class="input" value="${escapeHtml(auth.storedAllowedDomain || '')}" placeholder="e.g., subisu.net.np (blank = any Google account)">
+        </div>
+        <div class="field" style="justify-content:end;">
+          <label class="toggle-switch">
+            <input id="ga-required" type="checkbox" ${auth.storedRequireGoogleAuth !== false ? 'checked' : ''}>
+            <span>Require Google Sign-In to submit feedback</span>
+          </label>
+        </div>
+        <div class="col-span-full" style="padding:0.85rem 1rem;border-radius:var(--radius-md);background:var(--subisu-sky-50);border:1px solid var(--subisu-sky-300);font-size:0.78rem;color:var(--subisu-navy-900);">
+          <strong>Authorized JavaScript Origins to add in Google Cloud Console:</strong>
+          <div class="mt-1"><code>https://26th-anniversary.vercel.app</code> &nbsp;•&nbsp; <code>http://localhost:3026</code>${originUrl !== 'https://26th-anniversary.vercel.app' && originUrl !== 'http://localhost:3026' ? ` &nbsp;•&nbsp; <code>${escapeHtml(originUrl)}</code>` : ''}</div>
+        </div>
+        <div class="col-span-full"><button type="submit" class="btn btn-primary">Save Google Sign-In Settings</button></div>
+      </form>
+    </div>
+
     <div class="admin-panel">
       <div class="panel-head"><h2>Change Admin Password</h2></div>
       <form id="pw-form" class="admin-form-grid" style="max-inline-size:38rem;">
@@ -1800,6 +1840,24 @@ function renderSettingsTab(el) {
       </p>
     </div>
   `;
+
+  el.querySelector('#gauth-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    try {
+      await apiRequest('/api/admin/feedback-auth', {
+        method: 'PATCH',
+        body: {
+          googleClientId: el.querySelector('#ga-client-id').value.trim(),
+          allowedDomain: el.querySelector('#ga-domain').value.trim(),
+          requireGoogleAuth: el.querySelector('#ga-required').checked
+        }
+      });
+      showToast('Google Sign-In settings saved!', 'success');
+      await refreshAdminState();
+    } catch (err) {
+      showToast(err.message, 'error');
+    }
+  });
 
   el.querySelector('#pw-form').addEventListener('submit', async (e) => {
     e.preventDefault();

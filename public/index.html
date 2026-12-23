@@ -307,74 +307,136 @@
             <span class="section-kicker">Your Voice Matters</span>
             <h2 class="section-title">Virtual Participant Feedback</h2>
             <p class="section-subtitle">
-              Help us make every future Subisu celebration even better. Share your experience!
+              Sign in with Google to share a verified rating and help us make every future Subisu celebration even better.
             </p>
+          </div>
+          <div id="fb-header-badge" class="fb-verified-chip">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg>
+            <span>Google-Verified Feedback</span>
           </div>
         </div>
 
         <div class="feedback-grid">
-          <div class="card-panel">
-            <form id="feedback-form" novalidate>
-              <fieldset style="border:0;padding:0;margin:0 0 1.15rem;">
-                <legend class="text-sm font-bold" style="margin-block-end:0.35rem;">Overall Celebration Rating <span style="color:var(--danger);" aria-hidden="true">*</span></legend>
-                <div class="star-rating" aria-label="Overall rating out of 5 stars">
-                  <input type="radio" name="rating" id="star5" value="5" required><label for="star5" title="5 stars">★</label>
-                  <input type="radio" name="rating" id="star4" value="4"><label for="star4" title="4 stars">★</label>
-                  <input type="radio" name="rating" id="star3" value="3"><label for="star3" title="3 stars">★</label>
-                  <input type="radio" name="rating" id="star2" value="2"><label for="star2" title="2 stars">★</label>
-                  <input type="radio" name="rating" id="star1" value="1"><label for="star1" title="1 star">★</label>
-                </div>
-                <div id="rating-error" class="text-xs hidden" style="color:var(--danger);margin-block-start:0.25rem;" role="alert">Please select an overall star rating.</div>
-              </fieldset>
+          <!-- Left: Feedback Submission Card -->
+          <div class="fb-card fb-form-card">
+            <div class="fb-card-accent" aria-hidden="true"></div>
 
-              <div class="rating-mini-grid" style="margin-block-end:1.15rem;">
-                <div class="field">
-                  <label for="fb-stream">Live Stream Quality</label>
-                  <select id="fb-stream" name="streamRating" class="select">
-                    <option value="">Skip</option>
-                    <option value="5">5 — Crystal Clear</option>
-                    <option value="4">4 — Good</option>
-                    <option value="3">3 — Fair</option>
-                    <option value="2">2 — Lagging</option>
-                    <option value="1">1 — Poor</option>
-                  </select>
+            <!-- Google Auth Bar -->
+            <div id="fb-auth-box" class="fb-auth-box" aria-live="polite">
+              <div class="fb-auth-signedout" id="fb-auth-signedout">
+                <div class="fb-auth-lead">
+                  <div class="fb-google-icon" aria-hidden="true">
+                    <svg width="20" height="20" viewBox="0 0 24 24"><path fill="#4285F4" d="M23.52 12.27c0-.85-.08-1.68-.22-2.48H12v4.69h6.46a5.52 5.52 0 0 1-2.4 3.62v3h3.88c2.27-2.09 3.58-5.17 3.58-8.83z"/><path fill="#34A853" d="M12 24c3.24 0 5.95-1.07 7.94-2.9l-3.88-3c-1.08.72-2.45 1.15-4.06 1.15-3.12 0-5.77-2.11-6.72-4.95H1.28v3.1A12 12 0 0 0 12 24z"/><path fill="#FBBC05" d="M5.28 14.3a7.2 7.2 0 0 1 0-4.6V6.6H1.28a12 12 0 0 0 0 10.8l4-3.1z"/><path fill="#EA4335" d="M12 4.75c1.76 0 3.34.6 4.58 1.8l3.44-3.44C17.95 1.19 15.24 0 12 0A12 12 0 0 0 1.28 6.6l4 3.1c.95-2.84 3.6-4.95 6.72-4.95z"/></svg>
+                  </div>
+                  <div>
+                    <strong class="fb-auth-title">Sign in with Google to submit</strong>
+                    <p id="fb-auth-sub" class="fb-auth-sub">One verified response per account • Keeps celebration feedback authentic.</p>
+                  </div>
                 </div>
-                <div class="field">
-                  <label for="fb-program">Program &amp; Engagement</label>
-                  <select id="fb-program" name="programRating" class="select">
-                    <option value="">Skip</option>
-                    <option value="5">5 — Inspiring</option>
-                    <option value="4">4 — Enjoyable</option>
-                    <option value="3">3 — Average</option>
-                    <option value="2">2 — Needs Work</option>
-                    <option value="1">1 — Poor</option>
-                  </select>
-                </div>
-                <div class="field">
-                  <label for="fb-awards">Awards Reveal</label>
-                  <select id="fb-awards" name="awardsRating" class="select">
-                    <option value="">Skip</option>
-                    <option value="5">5 — Fantastic</option>
-                    <option value="4">4 — Great</option>
-                    <option value="3">3 — Good</option>
-                    <option value="2">2 — Fair</option>
-                    <option value="1">1 — Needs Work</option>
-                  </select>
+                <div class="fb-auth-action">
+                  <div id="fb-google-btn" class="fb-google-btn-slot"></div>
+                  <button type="button" id="fb-google-fallback-btn" class="btn btn-outline btn-sm fb-google-fallback hidden" disabled>Google Sign-In Pending Setup</button>
                 </div>
               </div>
 
-              <div class="form-row-2" style="margin-block-end:1rem;">
+              <div class="fb-auth-signedin hidden" id="fb-auth-signedin">
+                <div class="fb-user-info">
+                  <div id="fb-user-avatar" class="fb-user-avatar" aria-hidden="true"></div>
+                  <div class="fb-user-meta">
+                    <div class="fb-user-name-row">
+                      <strong id="fb-user-name">Verified User</strong>
+                      <span class="fb-user-pill">✓ Verified</span>
+                    </div>
+                    <span id="fb-user-email" class="fb-user-email"></span>
+                  </div>
+                </div>
+                <button type="button" id="fb-signout-btn" class="btn btn-outline btn-sm">Sign out</button>
+              </div>
+              <div id="fb-auth-error" class="fb-auth-error hidden" role="alert"></div>
+            </div>
+
+            <form id="feedback-form" class="fb-form" novalidate aria-labelledby="feedback">
+              <!-- Overall Rating Hero Control -->
+              <fieldset class="fb-overall-box">
+                <legend class="visually-hidden">Overall Celebration Rating (required)</legend>
+                <div class="fb-overall-head">
+                  <div>
+                    <span class="fb-label">Overall Celebration Rating <span style="color:var(--danger);" aria-hidden="true">*</span></span>
+                    <p class="fb-hint">How would you rate today's 26th Anniversary celebration?</p>
+                  </div>
+                  <output id="fb-rating-label" for="star5 star4 star3 star2 star1" class="fb-rating-pill">Select a rating</output>
+                </div>
+                <div class="star-rating star-rating-lg" role="radiogroup" aria-label="Overall rating out of 5 stars">
+                  <input type="radio" name="rating" id="star5" value="5" required><label for="star5" title="5 stars — Outstanding">★</label>
+                  <input type="radio" name="rating" id="star4" value="4"><label for="star4" title="4 stars — Very Good">★</label>
+                  <input type="radio" name="rating" id="star3" value="3"><label for="star3" title="3 stars — Good">★</label>
+                  <input type="radio" name="rating" id="star2" value="2"><label for="star2" title="2 stars — Fair">★</label>
+                  <input type="radio" name="rating" id="star1" value="1"><label for="star1" title="1 star — Needs Improvement">★</label>
+                </div>
+                <div id="rating-error" class="fb-field-error hidden" role="alert">Please select an overall star rating before submitting.</div>
+              </fieldset>
+
+              <!-- Tactile Quick-Rate Category Cards -->
+              <div class="rating-mini-grid">
+                <fieldset class="fb-subrate-card" data-subrate="streamRating">
+                  <legend class="fb-subrate-title">Live Stream Quality</legend>
+                  <div class="fb-subrate-stars" role="radiogroup" aria-label="Live stream quality rating">
+                    <input type="radio" name="streamRating" id="sr5" value="5"><label for="sr5" title="5 — Crystal Clear">★</label>
+                    <input type="radio" name="streamRating" id="sr4" value="4"><label for="sr4" title="4 — Good">★</label>
+                    <input type="radio" name="streamRating" id="sr3" value="3"><label for="sr3" title="3 — Fair">★</label>
+                    <input type="radio" name="streamRating" id="sr2" value="2"><label for="sr2" title="2 — Lagging">★</label>
+                    <input type="radio" name="streamRating" id="sr1" value="1"><label for="sr1" title="1 — Poor">★</label>
+                  </div>
+                  <div class="fb-subrate-foot">
+                    <span class="fb-subrate-text" data-subrate-label="streamRating">Optional</span>
+                    <button type="button" class="fb-clear-btn hidden" data-clear-subrate="streamRating">Clear</button>
+                  </div>
+                </fieldset>
+
+                <fieldset class="fb-subrate-card" data-subrate="programRating">
+                  <legend class="fb-subrate-title">Program &amp; Engagement</legend>
+                  <div class="fb-subrate-stars" role="radiogroup" aria-label="Program and engagement rating">
+                    <input type="radio" name="programRating" id="pr5" value="5"><label for="pr5" title="5 — Inspiring">★</label>
+                    <input type="radio" name="programRating" id="pr4" value="4"><label for="pr4" title="4 — Enjoyable">★</label>
+                    <input type="radio" name="programRating" id="pr3" value="3"><label for="pr3" title="3 — Average">★</label>
+                    <input type="radio" name="programRating" id="pr2" value="2"><label for="pr2" title="2 — Needs Work">★</label>
+                    <input type="radio" name="programRating" id="pr1" value="1"><label for="pr1" title="1 — Poor">★</label>
+                  </div>
+                  <div class="fb-subrate-foot">
+                    <span class="fb-subrate-text" data-subrate-label="programRating">Optional</span>
+                    <button type="button" class="fb-clear-btn hidden" data-clear-subrate="programRating">Clear</button>
+                  </div>
+                </fieldset>
+
+                <fieldset class="fb-subrate-card" data-subrate="awardsRating">
+                  <legend class="fb-subrate-title">Awards Reveal</legend>
+                  <div class="fb-subrate-stars" role="radiogroup" aria-label="Awards reveal rating">
+                    <input type="radio" name="awardsRating" id="ar5" value="5"><label for="ar5" title="5 — Fantastic">★</label>
+                    <input type="radio" name="awardsRating" id="ar4" value="4"><label for="ar4" title="4 — Great">★</label>
+                    <input type="radio" name="awardsRating" id="ar3" value="3"><label for="ar3" title="3 — Good">★</label>
+                    <input type="radio" name="awardsRating" id="ar2" value="2"><label for="ar2" title="2 — Fair">★</label>
+                    <input type="radio" name="awardsRating" id="ar1" value="1"><label for="ar1" title="1 — Needs Work">★</label>
+                  </div>
+                  <div class="fb-subrate-foot">
+                    <span class="fb-subrate-text" data-subrate-label="awardsRating">Optional</span>
+                    <button type="button" class="fb-clear-btn hidden" data-clear-subrate="awardsRating">Clear</button>
+                  </div>
+                </fieldset>
+              </div>
+
+              <!-- Participant Details -->
+              <div class="form-row-2">
                 <div class="field">
-                  <label for="fb-name">Your Name <span class="text-muted text-xs">(optional)</span></label>
+                  <label for="fb-name">Your Name <span class="text-muted text-xs">(auto-filled from Google)</span></label>
                   <input id="fb-name" name="name" type="text" class="input" maxlength="100" autocomplete="name" placeholder="e.g., Sita Gurung">
                 </div>
                 <div class="field">
                   <label for="fb-emp">Employee ID <span class="text-muted text-xs">(optional)</span></label>
-                  <input id="fb-emp" name="empCode" type="text" class="input" maxlength="30" autocorrect="off" autocapitalize="characters" placeholder="e.g., E06031">
+                  <input id="fb-emp" name="empCode" type="text" class="input" maxlength="30" autocorrect="off" autocapitalize="characters" spellcheck="false" placeholder="e.g., E06031">
                 </div>
               </div>
 
-              <div class="field" style="margin-block-end:1rem;">
+              <div class="field">
                 <label for="fb-dept">Department / Region <span class="text-muted text-xs">(optional)</span></label>
                 <input id="fb-dept" name="department" type="text" class="input" maxlength="100" list="dept-options" placeholder="Select or type your department">
                 <datalist id="dept-options">
@@ -393,37 +455,83 @@
                 </datalist>
               </div>
 
-              <div class="field" style="margin-block-end:1rem;">
-                <label for="fb-comment">Feedback / Anniversary Wishes</label>
-                <textarea id="fb-comment" name="comment" class="textarea" maxlength="1000" placeholder="Share what you loved, suggestions for next year, or a congratulatory message..."></textarea>
+              <div class="field">
+                <div class="fb-textarea-head">
+                  <label for="fb-comment">Feedback / Anniversary Wishes</label>
+                  <span id="fb-char-count" class="fb-char-count">0 / 1000</span>
+                </div>
+                <textarea id="fb-comment" name="comment" class="textarea fb-textarea" maxlength="1000" placeholder="Share what you loved, suggestions for next year, or a congratulatory message..."></textarea>
               </div>
 
-              <label class="toggle-switch" style="margin-block-end:1.25rem;">
+              <label class="fb-wish-tile toggle-switch">
                 <input id="fb-share-wish" type="checkbox" name="shareAsWish">
-                <span>Also submit my comment to the Wishes Wall (reviewed by organizer)</span>
+                <span class="fb-wish-text">
+                  <strong>Also post to the Wishes Wall</strong>
+                  <small>Your comment will appear publicly after organizer review</small>
+                </span>
               </label>
 
-              <div class="flex flex-wrap gap-2 items-center">
-                <button id="fb-submit-btn" type="submit" class="btn btn-primary">Submit Feedback</button>
-                <span id="fb-status" class="text-sm" role="status" aria-live="polite"></span>
+              <div class="fb-submit-row">
+                <button id="fb-submit-btn" type="submit" class="btn btn-primary fb-submit-btn">
+                  <span>Submit Verified Feedback</span>
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>
+                </button>
+                <span id="fb-status" class="fb-status-msg" role="status" aria-live="polite"></span>
               </div>
             </form>
           </div>
 
-          <aside class="card-panel">
-            <span class="section-kicker">Live Audience Pulse</span>
-            <h3 style="margin:0.15rem 0 0.75rem;color:var(--subisu-navy-900);font-family:var(--font-display);">Celebration Rating</h3>
-            <div class="rating-big">
-              <strong id="fb-avg-num">0.0</strong>
-              <span class="text-muted text-sm">/ 5.0</span>
+          <!-- Right: Live Audience Pulse Sidebar -->
+          <aside class="fb-card fb-pulse-card" aria-label="Live Audience Rating Summary">
+            <div class="fb-pulse-hero">
+              <div class="fb-pulse-kicker-row">
+                <span class="fb-pulse-kicker">Live Audience Pulse</span>
+                <span class="fb-pulse-dot-pill"><i></i> Live</span>
+              </div>
+              <h3 class="fb-pulse-title">Celebration Rating</h3>
+              <div class="fb-pulse-score-row">
+                <strong id="fb-avg-num">0.0</strong>
+                <div class="fb-pulse-score-meta">
+                  <span class="fb-pulse-outof">out of 5.0</span>
+                  <div id="fb-avg-stars" class="fb-avg-stars" role="img" aria-label="0 out of 5 stars">
+                    <span class="fb-avg-stars-bg">★★★★★</span>
+                    <span id="fb-avg-stars-fill" class="fb-avg-stars-fill" style="inline-size:0%">★★★★★</span>
+                  </div>
+                </div>
+              </div>
+              <p id="fb-count-label" class="fb-pulse-count">Be the first to share your rating!</p>
             </div>
-            <p id="fb-count-label" class="text-sm text-muted" style="margin:0.25rem 0 1rem;">Be the first to share your rating!</p>
-            <div id="fb-dist-bars"></div>
-            <div class="mt-3" style="padding:0.9rem;border-radius:var(--radius-md);background:var(--subisu-sky-50);border:1px solid var(--subisu-sky-300);">
-              <strong class="text-xs" style="color:var(--subisu-navy-900);display:block;margin-block-end:0.35rem;">Sub-Scores</strong>
-              <div class="flex justify-between text-xs"><span>Live Stream</span><strong id="fb-sub-stream">—</strong></div>
-              <div class="flex justify-between text-xs mt-1"><span>Program</span><strong id="fb-sub-program">—</strong></div>
-              <div class="flex justify-between text-xs mt-1"><span>Awards</span><strong id="fb-sub-awards">—</strong></div>
+
+            <div class="fb-pulse-body">
+              <div class="fb-block-head">
+                <h4>Rating Breakdown</h4>
+                <span class="text-xs text-muted">5 → 1 stars</span>
+              </div>
+              <div id="fb-dist-bars" class="fb-dist-list"></div>
+
+              <div class="fb-subscore-box">
+                <div class="fb-block-head" style="margin-block-end:0.65rem;">
+                  <h4>Category Scores</h4>
+                  <span class="text-xs text-muted">Avg / 5.0</span>
+                </div>
+                <div class="fb-subscore-row">
+                  <div class="fb-subscore-label"><span>Live Stream</span><strong id="fb-sub-stream">—</strong></div>
+                  <div class="dist-track"><div id="fb-sub-stream-bar" class="dist-fill is-stream" style="inline-size:0%"></div></div>
+                </div>
+                <div class="fb-subscore-row">
+                  <div class="fb-subscore-label"><span>Program</span><strong id="fb-sub-program">—</strong></div>
+                  <div class="dist-track"><div id="fb-sub-program-bar" class="dist-fill is-program" style="inline-size:0%"></div></div>
+                </div>
+                <div class="fb-subscore-row">
+                  <div class="fb-subscore-label"><span>Awards Reveal</span><strong id="fb-sub-awards">—</strong></div>
+                  <div class="dist-track"><div id="fb-sub-awards-bar" class="dist-fill is-awards" style="inline-size:0%"></div></div>
+                </div>
+              </div>
+
+              <div class="fb-policy-note">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+                <span>Responses are verified via Google Sign-In and aggregated in real time. Your email is visible only to organizers.</span>
+              </div>
             </div>
           </aside>
         </div>

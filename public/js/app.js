@@ -1156,16 +1156,341 @@ document.getElementById('wish-form').addEventListener('submit', async (e) => {
   }
 });
 
+// ==================== GOOGLE AUTH & FEEDBACK STUDIO ====================
+let feedbackAuthUser = null;
+let feedbackExisting = null;
+let feedbackAuthConfig = { enabled: false, clientId: '', requireGoogleAuth: true, allowedDomain: '' };
+let gisLoadedPromise = null;
+let gisRenderedClientId = '';
+
+const OVERALL_LABELS = {
+  1: '1 / 5 — Needs Improvement',
+  2: '2 / 5 — Fair',
+  3: '3 / 5 — Good',
+  4: '4 / 5 — Very Good',
+  5: '5 / 5 — Outstanding!'
+};
+
+const SUBRATE_LABELS = {
+  streamRating: { 1: 'Poor', 2: 'Lagging', 3: 'Fair', 4: 'Good', 5: 'Crystal Clear' },
+  programRating: { 1: 'Poor', 2: 'Needs Work', 3: 'Average', 4: 'Enjoyable', 5: 'Inspiring' },
+  awardsRating: { 1: 'Needs Work', 2: 'Fair', 3: 'Good', 4: 'Great', 5: 'Fantastic' }
+};
+
+function loadGoogleIdentityScript() {
+  if (window.google?.accounts?.id) return Promise.resolve();
+  if (gisLoadedPromise) return gisLoadedPromise;
+  gisLoadedPromise = new Promise((resolve, reject) => {
+    const existing = document.querySelector('script[src="https://accounts.google.com/gsi/client"]');
+    if (existing) {
+      existing.addEventListener('load', () => resolve(), { once: true });
+      existing.addEventListener('error', () => reject(new Error('Google Sign-In failed to load.')), { once: true });
+      return;
+    }
+    const s = document.createElement('script');
+    s.src = 'https://accounts.google.com/gsi/client';
+    s.async = true;
+    s.defer = true;
+    s.onload = () => resolve();
+    s.onerror = () => reject(new Error('Could not load Google Sign-In script.'));
+    document.head.appendChild(s);
+  });
+  return gisLoadedPromise;
+}
+
+function updateOverallRatingLabel() {
+  const form = document.getElementById('feedback-form');
+  const out = document.getElementById('fb-rating-label');
+  if (!form || !out) return;
+  const checked = form.querySelector('input[name="rating"]:checked');
+  if (checked) {
+    out.textContent = OVERALL_LABELS[checked.value] || `${checked.value} / 5`;
+    out.classList.add('is-active');
+  } else {
+    out.textContent = 'Select a rating';
+    out.classList.remove('is-active');
+  }
+}
+
+function updateSubrateLabels() {
+  const form = document.getElementById('feedback-form');
+  if (!form) return;
+  for (const name of Object.keys(SUBRATE_LABELS)) {
+    const checked = form.querySelector(`input[name="${name}"]:checked`);
+    const labelEl = form.querySelector(`[data-subrate-label="${name}"]`);
+    const clearBtn = form.querySelector(`[data-clear-subrate="${name}"]`);
+    if (checked) {
+      if (labelEl) labelEl.textContent = `${checked.value}/5 — ${SUBRATE_LABELS[name][checked.value]}`;
+      if (clearBtn) clearBtn.classList.remove('hidden');
+    } else {
+      if (labelEl) labelEl.textContent = 'Optional';
+      if (clearBtn) clearBtn.classList.add('hidden');
+    }
+  }
+}
+
+function updateCommentCharCount() {
+  const ta = document.getElementById('fb-comment');
+  const out = document.getElementById('fb-char-count');
+  if (!ta || !out) return;
+  out.textContent = `${ta.value.length} / ${ta.maxLength || 1000}`;
+}
+
+function prefillFeedbackForm(data) {
+  const form = document.getElementById('feedback-form');
+  if (!form || !data) return;
+  if (data.rating) {
+    const r = form.querySelector(`input[name="rating"][value="${data.rating}"]`);
+    if (r) r.checked = true;
+  }
+  for (const key of ['streamRating', 'programRating', 'awardsRating']) {
+    if (data[key]) {
+      const r = form.querySelector(`input[name="${key}"][value="${data[key]}"]`);
+      if (r) r.checked = true;
+    }
+  }
+  if (data.name && !form.name.value) form.name.value = data.name;
+  if (data.empCode && !form.empCode.value) form.empCode.value = data.empCode;
+  if (data.department && !form.department.value) form.department.value = data.department;
+  if (data.comment && !form.comment.value) form.comment.value = data.comment;
+  updateOverallRatingLabel();
+  updateSubrateLabels();
+  updateCommentCharCount();
+}
+
+function showFbAuthError(msg) {
+  const errEl = document.getElementById('fb-auth-error');
+  if (!errEl) return;
+  if (!msg) {
+    errEl.textContent = '';
+    errEl.classList.add('hidden');
+    return;
+  }
+  errEl.textContent = msg;
+  errEl.classList.remove('hidden');
+}
+
+function renderFeedbackAuthUI() {
+  const box = document.getElementById('fb-auth-box');
+  const outEl = document.getElementById('fb-auth-signedout');
+  const inEl = document.getElementById('fb-auth-signedin');
+  const subEl = document.getElementById('fb-auth-sub');
+  const btnSlot = document.getElementById('fb-google-btn');
+  const fallbackBtn = document.getElementById('fb-google-fallback-btn');
+  const submitLabel = document.querySelector('#fb-submit-btn span');
+  const headerBadge = document.getElementById('fb-header-badge');
+  if (!box || !outEl || !inEl) return;
+
+  const reqAuth = feedbackAuthConfig.requireGoogleAuth !== false;
+  if (headerBadge) {
+    headerBadge.classList.toggle('hidden', !reqAuth && !feedbackAuthConfig.enabled);
+  }
+
+  // Optional mode (admin turned off Google requirement)
+  if (!reqAuth && !feedbackAuthUser) {
+    box.classList.toggle('hidden', !feedbackAuthConfig.enabled);
+    if (submitLabel) submitLabel.textContent = 'Submit Feedback';
+    if (!feedbackAuthConfig.enabled) return;
+  } else {
+    box.classList.remove('hidden');
+  }
+
+  if (feedbackAuthUser) {
+    box.classList.add('is-verified');
+    box.classList.remove('is-attention');
+    outEl.classList.add('hidden');
+    inEl.classList.remove('hidden');
+    showFbAuthError('');
+
+    const av = document.getElementById('fb-user-avatar');
+    if (av) {
+      av.innerHTML = feedbackAuthUser.picture
+        ? `<img src="${escapeHtml(feedbackAuthUser.picture)}" alt="" referrerpolicy="no-referrer">`
+        : escapeHtml(getInitials(feedbackAuthUser.name || feedbackAuthUser.email));
+    }
+    const nm = document.getElementById('fb-user-name');
+    if (nm) nm.textContent = feedbackAuthUser.name || 'Verified Participant';
+    const em = document.getElementById('fb-user-email');
+    if (em) {
+      em.textContent = feedbackExisting
+        ? `${feedbackAuthUser.email} • Previously submitted — you can update anytime`
+        : feedbackAuthUser.email;
+    }
+
+    const nameInput = document.getElementById('fb-name');
+    if (nameInput && !nameInput.value && feedbackAuthUser.name) {
+      nameInput.value = feedbackAuthUser.name;
+    }
+    if (submitLabel) {
+      submitLabel.textContent = feedbackExisting ? 'Update Verified Feedback' : 'Submit Verified Feedback';
+    }
+    return;
+  }
+
+  // Signed-out state
+  box.classList.remove('is-verified');
+  outEl.classList.remove('hidden');
+  inEl.classList.add('hidden');
+  if (submitLabel) {
+    submitLabel.textContent = reqAuth ? 'Submit Verified Feedback' : 'Submit Feedback';
+  }
+
+  if (!feedbackAuthConfig.enabled) {
+    if (subEl) {
+      subEl.textContent = 'Google Sign-In needs a Google OAuth Client ID. Admin can configure it in Admin Studio → Settings.';
+    }
+    btnSlot?.classList.add('hidden');
+    fallbackBtn?.classList.remove('hidden');
+    return;
+  }
+
+  btnSlot?.classList.remove('hidden');
+  fallbackBtn?.classList.add('hidden');
+  if (subEl) {
+    subEl.textContent = feedbackAuthConfig.allowedDomain
+      ? `Restricted to @${feedbackAuthConfig.allowedDomain} accounts • One verified response per colleague.`
+      : 'One verified response per account • Keeps celebration feedback authentic.';
+  }
+
+  // Render official Google button once per clientId
+  if (gisRenderedClientId !== feedbackAuthConfig.clientId) {
+    loadGoogleIdentityScript()
+      .then(() => {
+        if (!window.google?.accounts?.id || !btnSlot) return;
+        btnSlot.innerHTML = '';
+        window.google.accounts.id.initialize({
+          client_id: feedbackAuthConfig.clientId,
+          callback: handleGoogleCredentialResponse,
+          auto_select: false,
+          cancel_on_tap_outside: true
+        });
+        window.google.accounts.id.renderButton(btnSlot, {
+          type: 'standard',
+          theme: 'filled_blue',
+          size: 'large',
+          text: 'signin_with',
+          shape: 'pill',
+          logo_alignment: 'left'
+        });
+        gisRenderedClientId = feedbackAuthConfig.clientId;
+      })
+      .catch((err) => {
+        showFbAuthError(err.message);
+      });
+  }
+}
+
+async function handleGoogleCredentialResponse(response) {
+  if (!response?.credential) {
+    showFbAuthError('No credential received from Google. Please try again.');
+    return;
+  }
+  showFbAuthError('');
+  try {
+    const resp = await apiRequest('/api/public/auth/google', {
+      method: 'POST',
+      body: { credential: response.credential }
+    });
+    feedbackAuthUser = resp.user;
+    feedbackExisting = resp.existingFeedback || null;
+    renderFeedbackAuthUI();
+    if (feedbackExisting) {
+      prefillFeedbackForm(feedbackExisting);
+      showToast('Signed in! Loaded your previous feedback so you can update it.', 'success');
+    } else {
+      showToast(`Signed in as ${feedbackAuthUser.name}`, 'success');
+    }
+  } catch (err) {
+    showFbAuthError(err.message || 'Google sign-in failed.');
+  }
+}
+
+async function loadFeedbackAuthState() {
+  try {
+    const info = await apiRequest('/api/public/auth/me');
+    feedbackAuthConfig = {
+      enabled: Boolean(info.enabled),
+      clientId: info.clientId || '',
+      requireGoogleAuth: info.requireGoogleAuth !== false,
+      allowedDomain: info.allowedDomain || ''
+    };
+    feedbackAuthUser = info.user || null;
+    feedbackExisting = info.existingFeedback || null;
+    renderFeedbackAuthUI();
+    if (feedbackExisting && isFirstLoad) {
+      prefillFeedbackForm(feedbackExisting);
+    }
+  } catch {
+    if (state?.feedbackAuth) {
+      feedbackAuthConfig = state.feedbackAuth;
+      renderFeedbackAuthUI();
+    }
+  }
+}
+
+document.getElementById('fb-signout-btn')?.addEventListener('click', async () => {
+  try {
+    await apiRequest('/api/public/auth/logout', { method: 'POST' });
+  } catch {}
+  try { window.google?.accounts?.id?.disableAutoSelect?.(); } catch {}
+  feedbackAuthUser = null;
+  feedbackExisting = null;
+  gisRenderedClientId = '';
+  const form = document.getElementById('feedback-form');
+  if (form) {
+    form.reset();
+    updateOverallRatingLabel();
+    updateSubrateLabels();
+    updateCommentCharCount();
+  }
+  renderFeedbackAuthUI();
+  showToast('Signed out of Google feedback.', 'success');
+});
+
+// Overall & sub-rating live interactions
+document.getElementById('feedback-form')?.addEventListener('change', (e) => {
+  if (e.target.name === 'rating') {
+    document.getElementById('rating-error')?.classList.add('hidden');
+    updateOverallRatingLabel();
+  } else if (SUBRATE_LABELS[e.target.name]) {
+    updateSubrateLabels();
+  }
+});
+
+document.querySelectorAll('[data-clear-subrate]').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    const name = btn.dataset.clearSubrate;
+    document.querySelectorAll(`#feedback-form input[name="${name}"]`).forEach((r) => { r.checked = false; });
+    updateSubrateLabels();
+  });
+});
+
+document.getElementById('fb-comment')?.addEventListener('input', updateCommentCharCount);
+
 // Feedback Summary & Form
 function renderFeedbackSummary() {
   const s = state.feedbackSummary || { count: 0, avgOverall: 0, distribution: { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 } };
-  document.getElementById('fb-avg-num').textContent = s.count ? s.avgOverall.toFixed(1) : '0.0';
+  const avg = s.count ? Number(s.avgOverall || 0) : 0;
+  document.getElementById('fb-avg-num').textContent = avg.toFixed(1);
   document.getElementById('fb-count-label').textContent = s.count
-    ? `Based on ${s.count} participant response${s.count === 1 ? '' : 's'}`
+    ? `Based on ${s.count} verified response${s.count === 1 ? '' : 's'}`
     : 'Be the first to share your rating!';
-  document.getElementById('fb-sub-stream').textContent = s.avgStream ? `${s.avgStream} ★` : '—';
-  document.getElementById('fb-sub-program').textContent = s.avgProgram ? `${s.avgProgram} ★` : '—';
-  document.getElementById('fb-sub-awards').textContent = s.avgAwards ? `${s.avgAwards} ★` : '—';
+
+  const starsFill = document.getElementById('fb-avg-stars-fill');
+  const starsWrap = document.getElementById('fb-avg-stars');
+  if (starsFill) starsFill.style.inlineSize = `${Math.max(0, Math.min(100, (avg / 5) * 100))}%`;
+  if (starsWrap) starsWrap.setAttribute('aria-label', `${avg.toFixed(1)} out of 5 stars`);
+
+  const setSub = (id, barId, val) => {
+    const el = document.getElementById(id);
+    const bar = document.getElementById(barId);
+    const num = Number(val || 0);
+    if (el) el.textContent = num ? `${num.toFixed(1)} / 5` : '—';
+    if (bar) bar.style.inlineSize = `${num ? Math.max(0, Math.min(100, (num / 5) * 100)) : 0}%`;
+  };
+  setSub('fb-sub-stream', 'fb-sub-stream-bar', s.avgStream);
+  setSub('fb-sub-program', 'fb-sub-program-bar', s.avgProgram);
+  setSub('fb-sub-awards', 'fb-sub-awards-bar', s.avgAwards);
 
   const bars = [5, 4, 3, 2, 1].map((star) => {
     const cnt = s.distribution?.[star] || 0;
@@ -1174,7 +1499,7 @@ function renderFeedbackSummary() {
       <div class="dist-bar-row">
         <span>${star} ★</span>
         <div class="dist-track"><div class="dist-fill" style="inline-size:${pct}%"></div></div>
-        <span class="text-muted">${cnt}</span>
+        <span class="text-muted" style="text-align:end;">${cnt}</span>
       </div>
     `;
   });
@@ -1184,10 +1509,25 @@ function renderFeedbackSummary() {
 document.getElementById('feedback-form').addEventListener('submit', async (e) => {
   e.preventDefault();
   const form = e.target;
-  const ratingInput = form.querySelector('input[name="rating"]:checked');
   const errEl = document.getElementById('rating-error');
   const statusEl = document.getElementById('fb-status');
+  const authBox = document.getElementById('fb-auth-box');
 
+  // Check Google Sign-In requirement first
+  if (feedbackAuthConfig.requireGoogleAuth !== false && !feedbackAuthUser) {
+    authBox?.classList.add('is-attention');
+    authBox?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    const msg = feedbackAuthConfig.enabled
+      ? 'Please sign in with Google above before submitting your feedback.'
+      : 'Google Sign-In must be configured by Admin in Settings before feedback can be submitted.';
+    showFbAuthError(msg);
+    statusEl.textContent = msg;
+    statusEl.style.color = 'var(--danger)';
+    return;
+  }
+  authBox?.classList.remove('is-attention');
+
+  const ratingInput = form.querySelector('input[name="rating"]:checked');
   if (!ratingInput) {
     errEl.classList.remove('hidden');
     form.querySelector('#star5')?.focus();
@@ -1195,18 +1535,24 @@ document.getElementById('feedback-form').addEventListener('submit', async (e) =>
   }
   errEl.classList.add('hidden');
 
+  const getSubVal = (name) => {
+    const r = form.querySelector(`input[name="${name}"]:checked`);
+    return r ? Number(r.value) : null;
+  };
+
   const btn = document.getElementById('fb-submit-btn');
   btn.disabled = true;
   statusEl.textContent = 'Submitting...';
+  statusEl.style.color = 'var(--text-muted)';
 
   try {
     const resp = await apiRequest('/api/public/feedback', {
       method: 'POST',
       body: {
         rating: Number(ratingInput.value),
-        streamRating: form.streamRating.value ? Number(form.streamRating.value) : null,
-        programRating: form.programRating.value ? Number(form.programRating.value) : null,
-        awardsRating: form.awardsRating.value ? Number(form.awardsRating.value) : null,
+        streamRating: getSubVal('streamRating'),
+        programRating: getSubVal('programRating'),
+        awardsRating: getSubVal('awardsRating'),
         name: form.name.value,
         empCode: form.empCode.value,
         department: form.department.value,
@@ -1214,19 +1560,42 @@ document.getElementById('feedback-form').addEventListener('submit', async (e) =>
         shareAsWish: form.shareAsWish.checked
       }
     });
-    form.reset();
-    statusEl.textContent = resp.wishQueued
-      ? '✓ Feedback saved & wish queued for approval!'
-      : '✓ Thank you for your feedback!';
+    if (feedbackAuthUser) {
+      feedbackExisting = {
+        rating: Number(ratingInput.value),
+        streamRating: getSubVal('streamRating'),
+        programRating: getSubVal('programRating'),
+        awardsRating: getSubVal('awardsRating'),
+        name: form.name.value || feedbackAuthUser.name,
+        empCode: form.empCode.value,
+        department: form.department.value,
+        comment: form.comment.value
+      };
+      renderFeedbackAuthUI();
+    } else {
+      form.reset();
+      updateOverallRatingLabel();
+      updateSubrateLabels();
+      updateCommentCharCount();
+    }
+    const baseMsg = resp.updated
+      ? '✓ Your verified feedback has been updated!'
+      : '✓ Thank you for your verified feedback!';
+    statusEl.textContent = resp.wishQueued ? `${baseMsg} Wish queued for approval.` : baseMsg;
     statusEl.style.color = 'var(--success-ink)';
     if (resp.summary) {
       state.feedbackSummary = resp.summary;
       renderFeedbackSummary();
     }
-    showToast('Thank you for sharing your feedback!', 'success');
+    showToast(resp.updated ? 'Feedback updated!' : 'Thank you for sharing your feedback!', 'success');
   } catch (err) {
     statusEl.textContent = err.message;
     statusEl.style.color = 'var(--danger)';
+    if (err.status === 401) {
+      feedbackAuthUser = null;
+      renderFeedbackAuthUI();
+      showFbAuthError(err.message);
+    }
   } finally {
     btn.disabled = false;
   }
@@ -1236,6 +1605,9 @@ document.getElementById('feedback-form').addEventListener('submit', async (e) =>
 async function loadState() {
   try {
     state = await apiRequest('/api/public/state');
+    if (state.feedbackAuth) {
+      feedbackAuthConfig = state.feedbackAuth;
+    }
     renderChrome();
     renderLiveFeed();
     renderExecutives();
@@ -1244,6 +1616,10 @@ async function loadState() {
     renderItinerary();
     renderWishes();
     renderFeedbackSummary();
+    renderFeedbackAuthUI();
+    if (isFirstLoad) {
+      loadFeedbackAuthState();
+    }
     isFirstLoad = false;
   } catch (err) {
     console.error('Failed to load state:', err);

@@ -90,6 +90,7 @@ try {
     stageSpotlight: { active: false, type: 'idle' },
     reactions: { clap: 0, heart: 0, trophy: 0, sparkle: 0, party: 0 },
     executives: [], awardCategories: [], serviceGroups: [], serviceAwardees: [], itinerary: [], wishes: [], feedback: [],
+    authConfig: { googleClientId: '', requireGoogleAuth: true, allowedDomain: '', sessionSecret: '' },
     admin: { username: 'admin', passwordHash: hashPassword(process.env.SUBISU_ADMIN_PASSWORD || 'Subisu@26'), sessions: {} }
   };
 }
@@ -105,6 +106,8 @@ store.awardCategories = store.awardCategories || [];
 store.serviceGroups = store.serviceGroups || [];
 store.serviceAwardees = store.serviceAwardees || [];
 store.itinerary = store.itinerary || [];
+store.authConfig = store.authConfig || { googleClientId: '', requireGoogleAuth: true, allowedDomain: '', sessionSecret: '' };
+if (store.authConfig.requireGoogleAuth === undefined) store.authConfig.requireGoogleAuth = true;
 
 let saveTimer = null;
 async function syncStoreFromDb() {
@@ -131,6 +134,8 @@ async function syncStoreFromDb() {
   store.serviceGroups = store.serviceGroups || [];
   store.serviceAwardees = store.serviceAwardees || [];
   store.itinerary = store.itinerary || [];
+  store.authConfig = store.authConfig || { googleClientId: '', requireGoogleAuth: true, allowedDomain: '', sessionSecret: '' };
+  if (store.authConfig.requireGoogleAuth === undefined) store.authConfig.requireGoogleAuth = true;
 }
 
 async function persistStore(immediate = false) {
@@ -268,6 +273,163 @@ function requireAdmin(req, res, checkCsrf = true) {
     }
   }
   return true;
+}
+
+// ==================== GOOGLE SIGN-IN FOR FEEDBACK ====================
+let googleCertsCache = { keys: [], expiresAt: 0 };
+
+function getGoogleClientId() {
+  return String(process.env.GOOGLE_CLIENT_ID || store.authConfig?.googleClientId || '').trim();
+}
+
+function getGoogleAllowedDomain() {
+  return String(process.env.GOOGLE_ALLOWED_DOMAIN || store.authConfig?.allowedDomain || '').trim().toLowerCase().replace(/^@/, '');
+}
+
+function isFeedbackGoogleAuthRequired() {
+  if (process.env.REQUIRE_GOOGLE_AUTH_FOR_FEEDBACK === 'false') return false;
+  if (process.env.REQUIRE_GOOGLE_AUTH_FOR_FEEDBACK === 'true') return true;
+  return store.authConfig?.requireGoogleAuth !== false;
+}
+
+async function getFeedbackSessionSecret() {
+  if (process.env.SESSION_SECRET) return process.env.SESSION_SECRET;
+  if (!store.authConfig) store.authConfig = { googleClientId: '', requireGoogleAuth: true, allowedDomain: '', sessionSecret: '' };
+  if (!store.authConfig.sessionSecret) {
+    store.authConfig.sessionSecret = crypto.randomBytes(32).toString('hex');
+    await persistStore(true);
+  }
+  return store.authConfig.sessionSecret;
+}
+
+function base64UrlEncode(input) {
+  return Buffer.from(input).toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+function base64UrlDecode(str) {
+  const norm = String(str || '').replace(/-/g, '+').replace(/_/g, '/');
+  const pad = norm.length % 4 === 0 ? '' : '='.repeat(4 - (norm.length % 4));
+  return Buffer.from(norm + pad, 'base64');
+}
+
+async function signGoogleUserCookie(userPayload) {
+  const secret = await getFeedbackSessionSecret();
+  const data = base64UrlEncode(JSON.stringify(userPayload));
+  const sig = crypto.createHmac('sha256', secret).update(data).digest('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  return `${data}.${sig}`;
+}
+
+function getGoogleUserFromRequest(req) {
+  const cookies = parseCookies(req);
+  const raw = cookies.subisu_guser;
+  if (!raw) return null;
+  const secret = process.env.SESSION_SECRET || store.authConfig?.sessionSecret;
+  if (!secret) return null;
+  const dot = raw.indexOf('.');
+  if (dot <= 0) return null;
+  const data = raw.slice(0, dot);
+  const sig = raw.slice(dot + 1);
+  const expectedSig = crypto.createHmac('sha256', secret).update(data).digest('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  const sigBuf = Buffer.from(sig);
+  const expBuf = Buffer.from(expectedSig);
+  if (sigBuf.length !== expBuf.length || !crypto.timingSafeEqual(sigBuf, expBuf)) return null;
+  try {
+    const payload = JSON.parse(base64UrlDecode(data).toString('utf-8'));
+    if (!payload || !payload.email || Date.now() > Number(payload.exp || 0)) return null;
+    return payload;
+  } catch {
+    return null;
+  }
+}
+
+async function fetchGooglePublicKeys() {
+  if (googleCertsCache.keys.length && Date.now() < googleCertsCache.expiresAt) {
+    return googleCertsCache.keys;
+  }
+  const resp = await fetch('https://www.googleapis.com/oauth2/v3/certs');
+  if (!resp.ok) throw new Error('Could not reach Google token verification keys.');
+  const data = await resp.json();
+  const cc = resp.headers.get('cache-control') || '';
+  const maxAgeMatch = cc.match(/max-age=(\d+)/i);
+  const ttlMs = maxAgeMatch ? Math.max(300, Math.min(86400, Number(maxAgeMatch[1]))) * 1000 : 3600 * 1000;
+  googleCertsCache = {
+    keys: Array.isArray(data.keys) ? data.keys : [],
+    expiresAt: Date.now() + ttlMs
+  };
+  return googleCertsCache.keys;
+}
+
+async function verifyGoogleIdToken(idToken, expectedClientId) {
+  const parts = String(idToken || '').split('.');
+  if (parts.length !== 3) throw new Error('Malformed Google credential token.');
+  const [headerB64, payloadB64, sigB64] = parts;
+  let header, payload;
+  try {
+    header = JSON.parse(base64UrlDecode(headerB64).toString('utf-8'));
+    payload = JSON.parse(base64UrlDecode(payloadB64).toString('utf-8'));
+  } catch {
+    throw new Error('Unable to parse Google credential token.');
+  }
+  if (header.alg !== 'RS256' || !header.kid) {
+    throw new Error('Unsupported Google token signing algorithm.');
+  }
+  const keys = await fetchGooglePublicKeys();
+  const jwk = keys.find((k) => k.kid === header.kid);
+  if (!jwk) {
+    googleCertsCache.expiresAt = 0; // force refresh on next attempt
+    throw new Error('Google signing key not recognized. Please try signing in again.');
+  }
+  const pubKey = crypto.createPublicKey({ key: jwk, format: 'jwk' });
+  const verified = crypto.verify(
+    'RSA-SHA256',
+    Buffer.from(`${headerB64}.${payloadB64}`),
+    pubKey,
+    base64UrlDecode(sigB64)
+  );
+  if (!verified) throw new Error('Google token signature verification failed.');
+
+  const validIss = payload.iss === 'https://accounts.google.com' || payload.iss === 'accounts.google.com';
+  if (!validIss) throw new Error('Invalid Google token issuer.');
+  if (payload.aud !== expectedClientId) throw new Error('Google token audience does not match this app.');
+  if (Number(payload.exp || 0) * 1000 < Date.now() - 30000) throw new Error('Google sign-in session expired. Please try again.');
+  if (!payload.email || payload.email_verified !== true) throw new Error('Your Google account email must be verified.');
+
+  const allowedDomain = getGoogleAllowedDomain();
+  if (allowedDomain) {
+    const emailDomain = String(payload.email).split('@')[1]?.toLowerCase() || '';
+    const hd = String(payload.hd || '').toLowerCase();
+    if (emailDomain !== allowedDomain && hd !== allowedDomain) {
+      throw new Error(`Please sign in with your @${allowedDomain} Google account.`);
+    }
+  }
+
+  return {
+    sub: String(payload.sub || ''),
+    email: String(payload.email).toLowerCase(),
+    name: String(payload.name || payload.email.split('@')[0]).slice(0, 100),
+    picture: sanitizeUrl(payload.picture || '')
+  };
+}
+
+function getFeedbackAuthPublicConfig() {
+  return {
+    enabled: Boolean(getGoogleClientId()),
+    clientId: getGoogleClientId(),
+    requireGoogleAuth: isFeedbackGoogleAuthRequired(),
+    allowedDomain: getGoogleAllowedDomain()
+  };
+}
+
+function findUserFeedback(googleUser) {
+  if (!googleUser) return null;
+  return (store.feedback || []).find(
+    (f) => (googleUser.sub && f.googleSub === googleUser.sub) || (googleUser.email && String(f.email || '').toLowerCase() === googleUser.email)
+  ) || null;
+}
+
+function cookieSecurityAttr(req) {
+  const proto = String(req?.headers?.['x-forwarded-proto'] || '').split(',')[0].trim();
+  return IS_VERCEL || proto === 'https' ? '; Secure' : '';
 }
 
 function sendJson(res, status, data, extraHeaders = {}) {
@@ -458,6 +620,7 @@ function buildPublicState() {
       publishedWinnersCount
     },
     feedbackSummary: getFeedbackSummary(),
+    feedbackAuth: getFeedbackAuthPublicConfig(),
     executives,
     awardCategories,
     serviceGroups,
@@ -486,6 +649,13 @@ function buildAdminState() {
     wishes: [...store.wishes].sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt)),
     feedback: [...store.feedback].sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt)),
     feedbackSummary: getFeedbackSummary(),
+    feedbackAuth: {
+      ...getFeedbackAuthPublicConfig(),
+      envOverride: Boolean(process.env.GOOGLE_CLIENT_ID),
+      storedClientId: String(store.authConfig?.googleClientId || ''),
+      storedRequireGoogleAuth: store.authConfig?.requireGoogleAuth !== false,
+      storedAllowedDomain: String(store.authConfig?.allowedDomain || '')
+    },
     adminUsername: store.admin.username
   };
 }
@@ -675,10 +845,100 @@ const handleRequest = async (req, res) => {
       return;
     }
 
+    // ==================== GOOGLE AUTH FOR FEEDBACK ====================
+    if (pathname === '/api/public/auth/me' && method === 'GET') {
+      const cfg = getFeedbackAuthPublicConfig();
+      const user = getGoogleUserFromRequest(req);
+      const prev = user ? findUserFeedback(user) : null;
+      sendJson(res, 200, {
+        ...cfg,
+        user: user ? { email: user.email, name: user.name, picture: user.picture } : null,
+        existingFeedback: prev
+          ? {
+              rating: prev.rating,
+              streamRating: prev.streamRating,
+              programRating: prev.programRating,
+              awardsRating: prev.awardsRating,
+              name: prev.name,
+              empCode: prev.empCode,
+              department: prev.department,
+              comment: prev.comment,
+              updatedAt: prev.updatedAt || prev.createdAt
+            }
+          : null
+      });
+      return;
+    }
+
+    if (pathname === '/api/public/auth/google' && method === 'POST') {
+      const clientId = getGoogleClientId();
+      if (!clientId) {
+        sendJson(res, 503, { error: 'Google Sign-In is not configured yet. Ask the admin to add a Google Client ID in Settings.' });
+        return;
+      }
+      const body = await readJsonBody(req, 16384);
+      const credential = String(body.credential || '').trim();
+      if (!credential) {
+        sendJson(res, 400, { error: 'Missing Google sign-in credential.' });
+        return;
+      }
+      try {
+        const verifiedUser = await verifyGoogleIdToken(credential, clientId);
+        const exp = Date.now() + 24 * 60 * 60 * 1000;
+        const token = await signGoogleUserCookie({ ...verifiedUser, exp });
+        const prev = findUserFeedback(verifiedUser);
+        sendJson(
+          res,
+          200,
+          {
+            ok: true,
+            user: { email: verifiedUser.email, name: verifiedUser.name, picture: verifiedUser.picture },
+            existingFeedback: prev
+              ? {
+                  rating: prev.rating,
+                  streamRating: prev.streamRating,
+                  programRating: prev.programRating,
+                  awardsRating: prev.awardsRating,
+                  name: prev.name,
+                  empCode: prev.empCode,
+                  department: prev.department,
+                  comment: prev.comment,
+                  updatedAt: prev.updatedAt || prev.createdAt
+                }
+              : null
+          },
+          {
+            'Set-Cookie': `subisu_guser=${encodeURIComponent(token)}; HttpOnly; SameSite=Lax; Path=/; Max-Age=86400${cookieSecurityAttr(req)}`
+          }
+        );
+      } catch (err) {
+        sendJson(res, 401, { error: err.message || 'Google authentication failed.' });
+      }
+      return;
+    }
+
+    if (pathname === '/api/public/auth/logout' && method === 'POST') {
+      sendJson(
+        res,
+        200,
+        { ok: true },
+        { 'Set-Cookie': `subisu_guser=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0${cookieSecurityAttr(req)}` }
+      );
+      return;
+    }
+
     if (pathname === '/api/public/feedback' && method === 'POST') {
       const body = await readJsonBody(req, 32768);
       if (store.sections?.feedback?.active === false) {
         sendJson(res, 403, { error: 'Feedback form is currently closed.' });
+        return;
+      }
+      const googleUser = getGoogleUserFromRequest(req);
+      if (isFeedbackGoogleAuthRequired() && !googleUser) {
+        const msg = getGoogleClientId()
+          ? 'Please sign in with Google before submitting feedback.'
+          : 'Google Sign-In is required to submit feedback. Please ask the administrator to configure the Google Client ID in Admin Studio → Settings.';
+        sendJson(res, 401, { error: msg, authRequired: true });
         return;
       }
       const rating = Math.min(5, Math.max(1, Math.round(Number(body.rating) || 0)));
@@ -687,36 +947,73 @@ const handleRequest = async (req, res) => {
         return;
       }
       const comment = String(body.comment || '').trim().slice(0, 1000);
-      const entry = {
-        id: newId('fb'),
-        name: String(body.name || 'Anonymous Colleague').trim().slice(0, 100) || 'Anonymous Colleague',
-        empCode: String(body.empCode || '').trim().slice(0, 30),
-        department: String(body.department || '').trim().slice(0, 100),
-        rating,
-        streamRating: body.streamRating ? Math.min(5, Math.max(1, Number(body.streamRating))) : null,
-        programRating: body.programRating ? Math.min(5, Math.max(1, Number(body.programRating))) : null,
-        awardsRating: body.awardsRating ? Math.min(5, Math.max(1, Number(body.awardsRating))) : null,
-        comment,
-        shareAsWish: Boolean(body.shareAsWish),
-        createdAt: new Date().toISOString()
-      };
-      store.feedback.push(entry);
+      const displayName = String(body.name || googleUser?.name || 'Anonymous Colleague').trim().slice(0, 100) || (googleUser?.name || 'Anonymous Colleague');
+      const nowIso = new Date().toISOString();
+      const existing = googleUser ? findUserFeedback(googleUser) : null;
+      let entry;
+      let isUpdate = false;
+      if (existing) {
+        isUpdate = true;
+        existing.name = displayName;
+        existing.empCode = String(body.empCode || '').trim().slice(0, 30);
+        existing.department = String(body.department || '').trim().slice(0, 100);
+        existing.rating = rating;
+        existing.streamRating = body.streamRating ? Math.min(5, Math.max(1, Number(body.streamRating))) : null;
+        existing.programRating = body.programRating ? Math.min(5, Math.max(1, Number(body.programRating))) : null;
+        existing.awardsRating = body.awardsRating ? Math.min(5, Math.max(1, Number(body.awardsRating))) : null;
+        existing.comment = comment;
+        existing.shareAsWish = Boolean(body.shareAsWish);
+        existing.email = googleUser.email;
+        existing.picture = googleUser.picture;
+        existing.googleSub = googleUser.sub;
+        existing.googleVerified = true;
+        existing.updatedAt = nowIso;
+        entry = existing;
+      } else {
+        entry = {
+          id: newId('fb'),
+          name: displayName,
+          empCode: String(body.empCode || '').trim().slice(0, 30),
+          department: String(body.department || '').trim().slice(0, 100),
+          rating,
+          streamRating: body.streamRating ? Math.min(5, Math.max(1, Number(body.streamRating))) : null,
+          programRating: body.programRating ? Math.min(5, Math.max(1, Number(body.programRating))) : null,
+          awardsRating: body.awardsRating ? Math.min(5, Math.max(1, Number(body.awardsRating))) : null,
+          comment,
+          shareAsWish: Boolean(body.shareAsWish),
+          email: googleUser ? googleUser.email : '',
+          picture: googleUser ? googleUser.picture : '',
+          googleSub: googleUser ? googleUser.sub : '',
+          googleVerified: Boolean(googleUser),
+          createdAt: nowIso
+        };
+        store.feedback.push(entry);
+      }
+      let wishQueued = false;
       if (entry.shareAsWish && comment.length >= 4) {
-        store.wishes.push({
-          id: newId('wish'),
-          name: entry.name,
-          department: entry.department || 'Subisu Family',
-          message: comment.slice(0, 320),
-          createdAt: entry.createdAt,
-          active: false // Held for admin moderation before appearing publicly
-        });
+        const dupWish = store.wishes.find(
+          (w) => w.message === comment.slice(0, 320) && (googleUser ? w.email === googleUser.email : w.name === entry.name)
+        );
+        if (!dupWish) {
+          store.wishes.push({
+            id: newId('wish'),
+            name: entry.name,
+            department: entry.department || 'Subisu Family',
+            message: comment.slice(0, 320),
+            email: googleUser ? googleUser.email : '',
+            createdAt: nowIso,
+            active: false // Held for admin moderation before appearing publicly
+          });
+          wishQueued = true;
+        }
       }
       await persistStore(true);
       broadcastStateUpdate();
-      sendJson(res, 201, {
+      sendJson(res, isUpdate ? 200 : 201, {
         ok: true,
+        updated: isUpdate,
         summary: getFeedbackSummary(),
-        wishQueued: Boolean(entry.shareAsWish && comment.length >= 4)
+        wishQueued
       });
       return;
     }
@@ -1510,11 +1807,38 @@ const handleRequest = async (req, res) => {
         return;
       }
 
+      if (pathname === '/api/admin/feedback-auth' && method === 'PATCH') {
+        const body = await readJsonBody(req, 8192);
+        store.authConfig = store.authConfig || { googleClientId: '', requireGoogleAuth: true, allowedDomain: '', sessionSecret: '' };
+        if (body.googleClientId !== undefined) {
+          store.authConfig.googleClientId = String(body.googleClientId || '').trim().slice(0, 200);
+        }
+        if (body.requireGoogleAuth !== undefined) {
+          store.authConfig.requireGoogleAuth = Boolean(body.requireGoogleAuth);
+        }
+        if (body.allowedDomain !== undefined) {
+          store.authConfig.allowedDomain = String(body.allowedDomain || '').trim().toLowerCase().replace(/^@/, '').slice(0, 120);
+        }
+        await persistStore(true);
+        broadcastStateUpdate();
+        sendJson(res, 200, {
+          ok: true,
+          feedbackAuth: {
+            ...getFeedbackAuthPublicConfig(),
+            envOverride: Boolean(process.env.GOOGLE_CLIENT_ID),
+            storedClientId: store.authConfig.googleClientId,
+            storedRequireGoogleAuth: store.authConfig.requireGoogleAuth,
+            storedAllowedDomain: store.authConfig.allowedDomain
+          }
+        });
+        return;
+      }
+
       if (pathname === '/api/admin/feedback.csv' && method === 'GET') {
-        const header = ['Date', 'Name', 'EmpCode', 'Department', 'OverallRating', 'StreamRating', 'ProgramRating', 'AwardsRating', 'Comment'];
+        const header = ['Date', 'Name', 'Email', 'Verified', 'EmpCode', 'Department', 'OverallRating', 'StreamRating', 'ProgramRating', 'AwardsRating', 'Comment'];
         const lines = [header.map(csvCell).join(',')];
         for (const f of store.feedback) {
-          lines.push([f.createdAt, f.name, f.empCode, f.department, f.rating, f.streamRating ?? '', f.programRating ?? '', f.awardsRating ?? '', f.comment].map(csvCell).join(','));
+          lines.push([f.createdAt, f.name, f.email || '', f.googleVerified ? 'YES' : 'NO', f.empCode, f.department, f.rating, f.streamRating ?? '', f.programRating ?? '', f.awardsRating ?? '', f.comment].map(csvCell).join(','));
         }
         sendText(res, 200, lines.join('\r\n'), 'text/csv; charset=utf-8', {
           'Content-Disposition': 'attachment; filename="subisu-26-feedback.csv"'
