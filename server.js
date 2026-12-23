@@ -18,6 +18,7 @@ const path = require('node:path');
 const os = require('node:os');
 const crypto = require('node:crypto');
 const { execFile } = require('node:child_process');
+const db = require('./lib/db');
 
 const PORT = Number(process.env.PORT || 3026);
 const IS_VERCEL = Boolean(process.env.VERCEL);
@@ -106,19 +107,50 @@ store.serviceAwardees = store.serviceAwardees || [];
 store.itinerary = store.itinerary || [];
 
 let saveTimer = null;
-function persistStore(immediate = false) {
+async function syncStoreFromDb() {
+  if (!db.isDbEnabled()) return;
+  const dbState = await db.loadStateFromDb();
+  if (dbState && typeof dbState === 'object') {
+    store = dbState;
+  } else {
+    store.admin = store.admin || {
+      username: process.env.SUBISU_ADMIN_USERNAME || 'admin',
+      passwordHash: hashPassword(process.env.SUBISU_ADMIN_PASSWORD || 'Subisu@26'),
+      sessions: {}
+    };
+    await db.saveStateToDb(store);
+    console.log('Seeded Neon Postgres anniversary_state table.');
+  }
+  store.admin = store.admin || { username: 'admin', passwordHash: '', sessions: {} };
+  store.admin.sessions = store.admin.sessions || {};
+  store.reactions = store.reactions || { clap: 0, heart: 0, trophy: 0, sparkle: 0, party: 0 };
+  store.wishes = store.wishes || [];
+  store.feedback = store.feedback || [];
+  store.executives = store.executives || [];
+  store.awardCategories = store.awardCategories || [];
+  store.serviceGroups = store.serviceGroups || [];
+  store.serviceAwardees = store.serviceAwardees || [];
+  store.itinerary = store.itinerary || [];
+}
+
+async function persistStore(immediate = false) {
   store.meta.updatedAt = new Date().toISOString();
+  if (db.isDbEnabled()) {
+    await db.saveStateToDb(store);
+    return;
+  }
   const writeNow = () => {
+    safeEnsureDir(DATA_DIR);
     const tmp = STORE_PATH + '.tmp';
     fs.writeFileSync(tmp, JSON.stringify(store, null, 2), 'utf-8');
     fs.renameSync(tmp, STORE_PATH);
   };
-  if (immediate) {
+  if (immediate || IS_VERCEL) {
     if (saveTimer) {
       clearTimeout(saveTimer);
       saveTimer = null;
     }
-    writeNow();
+    try { writeNow(); } catch (err) { console.error('Failed to persist store:', err); }
     return;
   }
   if (saveTimer) clearTimeout(saveTimer);
@@ -552,11 +584,20 @@ const handleRequest = async (req, res) => {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
 
+    // Always load authoritative latest state from Neon Postgres when connected
+    if (db.isDbEnabled() && pathname.startsWith('/api/')) {
+      await syncStoreFromDb();
+    }
+
     // Health check endpoint (useful for Render, Railway & Vercel diagnostics)
     if (pathname === '/api/health' && method === 'GET') {
+      const mediaCount = db.isDbEnabled() ? await db.countMediaInDb() : 0;
       sendJson(res, 200, {
         ok: true,
         isVercel: IS_VERCEL,
+        storage: db.isDbEnabled() ? 'neon-postgres' : 'local-file',
+        dbEnvKeys: db.getDetectedEnvKeys(),
+        mediaCount,
         initError,
         storeExists: fs.existsSync(STORE_PATH),
         seedExists: fs.existsSync(SEED_TEMPLATE_PATH),
@@ -628,7 +669,7 @@ const handleRequest = async (req, res) => {
         return;
       }
       store.reactions[type] = (store.reactions[type] || 0) + 1;
-      persistStore();
+      await persistStore();
       broadcast('reaction', { type, counts: store.reactions });
       sendJson(res, 200, { ok: true, counts: store.reactions });
       return;
@@ -670,7 +711,7 @@ const handleRequest = async (req, res) => {
           active: false // Held for admin moderation before appearing publicly
         });
       }
-      persistStore(true);
+      await persistStore(true);
       broadcastStateUpdate();
       sendJson(res, 201, {
         ok: true,
@@ -696,7 +737,7 @@ const handleRequest = async (req, res) => {
         active: false // Pending admin approval so wishes wall stays clean
       };
       store.wishes.push(wish);
-      persistStore(true);
+      await persistStore(true);
       broadcastStateUpdate();
       sendJson(res, 201, { ok: true, pendingApproval: true });
       return;
@@ -718,7 +759,7 @@ const handleRequest = async (req, res) => {
         createdAt: Date.now(),
         expiresAt: Date.now() + maxAgeSec * 1000
       };
-      persistStore(true);
+      await persistStore(true);
       sendJson(
         res,
         200,
@@ -734,7 +775,7 @@ const handleRequest = async (req, res) => {
       const token = getSessionToken(req);
       if (token && store.admin.sessions[token]) {
         delete store.admin.sessions[token];
-        persistStore(true);
+        await persistStore(true);
       }
       sendJson(
         res,
@@ -772,7 +813,7 @@ const handleRequest = async (req, res) => {
           return;
         }
         store.admin.passwordHash = hashPassword(next);
-        persistStore(true);
+        await persistStore(true);
         sendJson(res, 200, { ok: true });
         return;
       }
@@ -796,7 +837,7 @@ const handleRequest = async (req, res) => {
           };
           store.sections.tribute.active = Boolean(body.tributeBanner.active);
         }
-        persistStore(true);
+        await persistStore(true);
         broadcastStateUpdate();
         sendJson(res, 200, { ok: true, meta: store.meta });
         return;
@@ -816,7 +857,7 @@ const handleRequest = async (req, res) => {
         if (typeof body.tribute === 'boolean' || typeof body.tribute?.active === 'boolean') {
           store.meta.tributeBanner.active = store.sections.tribute.active;
         }
-        persistStore(true);
+        await persistStore(true);
         broadcastStateUpdate();
         sendJson(res, 200, { ok: true, sections: store.sections });
         return;
@@ -834,7 +875,7 @@ const handleRequest = async (req, res) => {
         if (body.posterText !== undefined) store.liveStream.posterText = String(body.posterText).slice(0, 240);
         if (body.currentViewerBoost !== undefined) store.liveStream.currentViewerBoost = Math.max(0, Number(body.currentViewerBoost) || 0);
         if (body.showViewerCount !== undefined) store.liveStream.showViewerCount = Boolean(body.showViewerCount);
-        persistStore(true);
+        await persistStore(true);
         broadcastStateUpdate();
         sendJson(res, 200, { ok: true, liveStream: store.liveStream });
         return;
@@ -853,7 +894,7 @@ const handleRequest = async (req, res) => {
           showConfetti: Boolean(body.showConfetti),
           updatedAt: new Date().toISOString()
         };
-        persistStore(true);
+        await persistStore(true);
         broadcast('spotlight', store.stageSpotlight);
         sendJson(res, 200, { ok: true, stageSpotlight: store.stageSpotlight });
         return;
@@ -905,8 +946,52 @@ const handleRequest = async (req, res) => {
 
         const safeBase = path.basename(origName, rawExt).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 32) || 'media';
         const filename = `${safeBase}-${Date.now()}-${crypto.randomBytes(4).toString('hex')}${ext}`;
+        const mediaKey = `${subFolder}/${filename}`;
+        const resolvedMime = MIME_TYPES[ext] || ctype || 'application/octet-stream';
+
+        // Store permanently in Neon Postgres when connected (for Vercel serverless!)
+        if (db.isDbEnabled()) {
+          const dbMaxBytes = 4 * 1024 * 1024;
+          const chunks = [];
+          let total = 0;
+          let aborted = false;
+          await new Promise((resolve) => {
+            req.on('data', (chunk) => {
+              total += chunk.length;
+              if (total > dbMaxBytes) {
+                aborted = true;
+                req.destroy();
+                resolve();
+                return;
+              }
+              chunks.push(chunk);
+            });
+            req.on('end', resolve);
+            req.on('error', () => { aborted = true; resolve(); });
+          });
+          if (aborted) {
+            if (!res.headersSent) sendJson(res, 413, { error: 'On Vercel, uploaded files must be 4 MB or smaller. Please compress the image/video.' });
+            return;
+          }
+          if (total === 0) {
+            sendJson(res, 400, { error: 'Empty file uploaded.' });
+            return;
+          }
+          const buffer = Buffer.concat(chunks);
+          await db.saveMediaToDb({ mediaPath: mediaKey, contentType: resolvedMime, buffer });
+          sendJson(res, 201, {
+            ok: true,
+            url: `/uploads/${mediaKey}`,
+            folder: `uploads/${subFolder}`,
+            size: buffer.length,
+            kind: isVideoFolder ? 'video' : 'image',
+            storedIn: 'neon-postgres'
+          });
+          return;
+        }
+
         const destDir = path.join(UPLOADS_DIR, subFolder);
-        fs.mkdirSync(destDir, { recursive: true });
+        safeEnsureDir(destDir);
         const destPath = path.join(destDir, filename);
 
         let received = 0;
@@ -939,7 +1024,7 @@ const handleRequest = async (req, res) => {
           ws.end(() => {
             sendJson(res, 201, {
               ok: true,
-              url: `/uploads/${subFolder}/${filename}`,
+              url: `/uploads/${mediaKey}`,
               folder: `uploads/${subFolder}`,
               size: received,
               kind: isVideoFolder ? 'video' : 'image'
@@ -969,10 +1054,16 @@ const handleRequest = async (req, res) => {
         }
         const extMap = { 'image/png': '.png', 'image/jpeg': '.jpg', 'image/jpg': '.jpg', 'image/webp': '.webp', 'image/gif': '.gif' };
         const filename = `${Date.now()}-${crypto.randomBytes(6).toString('hex')}${extMap[mime] || '.png'}`;
+        const mediaKey = `${subFolder}/${filename}`;
+        if (db.isDbEnabled()) {
+          await db.saveMediaToDb({ mediaPath: mediaKey, contentType: mime, buffer: buf });
+          sendJson(res, 201, { ok: true, url: `/uploads/${mediaKey}`, folder: `uploads/${subFolder}`, size: buf.length, storedIn: 'neon-postgres' });
+          return;
+        }
         const destDir = path.join(UPLOADS_DIR, subFolder);
-        fs.mkdirSync(destDir, { recursive: true });
+        safeEnsureDir(destDir);
         fs.writeFileSync(path.join(destDir, filename), buf);
-        sendJson(res, 201, { ok: true, url: `/uploads/${subFolder}/${filename}`, folder: `uploads/${subFolder}`, size: buf.length });
+        sendJson(res, 201, { ok: true, url: `/uploads/${mediaKey}`, folder: `uploads/${subFolder}`, size: buf.length });
         return;
       }
 
@@ -999,7 +1090,7 @@ const handleRequest = async (req, res) => {
           return;
         }
         store.executives.push(item);
-        persistStore(true);
+        await persistStore(true);
         broadcastStateUpdate();
         sendJson(res, 201, { ok: true, item });
         return;
@@ -1021,14 +1112,14 @@ const handleRequest = async (req, res) => {
           if (body.videoActive !== undefined) cur.videoActive = Boolean(body.videoActive);
           if (body.order !== undefined) cur.order = Number(body.order) || cur.order;
           if (body.active !== undefined) cur.active = Boolean(body.active);
-          persistStore(true);
+          await persistStore(true);
           broadcastStateUpdate();
           sendJson(res, 200, { ok: true, item: cur });
           return;
         }
         if (method === 'DELETE') {
           store.executives.splice(idx, 1);
-          persistStore(true);
+          await persistStore(true);
           broadcastStateUpdate();
           sendJson(res, 200, { ok: true });
           return;
@@ -1044,7 +1135,7 @@ const handleRequest = async (req, res) => {
           if (target === 'nominees' || target === 'both') cat.nomineesPublished = val;
           if (target === 'winners' || target === 'both') cat.winnerPublished = val;
         }
-        persistStore(true);
+        await persistStore(true);
         broadcastStateUpdate();
         sendJson(res, 200, { ok: true });
         return;
@@ -1074,7 +1165,7 @@ const handleRequest = async (req, res) => {
           winner: null
         };
         store.awardCategories.push(cat);
-        persistStore(true);
+        await persistStore(true);
         broadcastStateUpdate();
         sendJson(res, 201, { ok: true, item: cat });
         return;
@@ -1101,14 +1192,14 @@ const handleRequest = async (req, res) => {
               cat.nomineesPublished = true;
             }
           }
-          persistStore(true);
+          await persistStore(true);
           broadcastStateUpdate();
           sendJson(res, 200, { ok: true, item: cat });
           return;
         }
         if (method === 'DELETE') {
           store.awardCategories.splice(idx, 1);
-          persistStore(true);
+          await persistStore(true);
           broadcastStateUpdate();
           sendJson(res, 200, { ok: true });
           return;
@@ -1135,7 +1226,7 @@ const handleRequest = async (req, res) => {
         };
         cat.nominees = cat.nominees || [];
         cat.nominees.push(nom);
-        persistStore(true);
+        await persistStore(true);
         broadcastStateUpdate();
         sendJson(res, 201, { ok: true, item: nom, category: cat });
         return;
@@ -1163,14 +1254,14 @@ const handleRequest = async (req, res) => {
             cat.winner.designation = nom.designation || '';
             cat.winner.photoUrl = nom.photoUrl || '';
           }
-          persistStore(true);
+          await persistStore(true);
           broadcastStateUpdate();
           sendJson(res, 200, { ok: true, item: nom });
           return;
         }
         if (method === 'DELETE') {
           cat.nominees.splice(idx, 1);
-          persistStore(true);
+          await persistStore(true);
           broadcastStateUpdate();
           sendJson(res, 200, { ok: true });
           return;
@@ -1212,7 +1303,7 @@ const handleRequest = async (req, res) => {
               cat.nomineesPublished = true;
             }
           }
-          persistStore(true);
+          await persistStore(true);
           broadcastStateUpdate();
           sendJson(res, 200, { ok: true, winner: cat.winner, category: cat });
           return;
@@ -1220,7 +1311,7 @@ const handleRequest = async (req, res) => {
         if (method === 'DELETE') {
           cat.winner = null;
           cat.winnerPublished = false;
-          persistStore(true);
+          await persistStore(true);
           broadcastStateUpdate();
           sendJson(res, 200, { ok: true });
           return;
@@ -1237,7 +1328,7 @@ const handleRequest = async (req, res) => {
           if (body[k] !== undefined) g[k] = String(body[k]);
         }
         if (body.active !== undefined) g.active = Boolean(body.active);
-        persistStore(true);
+        await persistStore(true);
         broadcastStateUpdate();
         sendJson(res, 200, { ok: true, item: g });
         return;
@@ -1262,7 +1353,7 @@ const handleRequest = async (req, res) => {
           active: body.active !== false
         };
         store.serviceAwardees.push(item);
-        persistStore(true);
+        await persistStore(true);
         broadcastStateUpdate();
         sendJson(res, 201, { ok: true, item });
         return;
@@ -1281,14 +1372,14 @@ const handleRequest = async (req, res) => {
           if (body.years !== undefined) item.years = Number(body.years) || item.years;
           if (body.photoUrl !== undefined) item.photoUrl = sanitizeUrl(body.photoUrl);
           if (body.active !== undefined) item.active = Boolean(body.active);
-          persistStore(true);
+          await persistStore(true);
           broadcastStateUpdate();
           sendJson(res, 200, { ok: true, item });
           return;
         }
         if (method === 'DELETE') {
           store.serviceAwardees.splice(idx, 1);
-          persistStore(true);
+          await persistStore(true);
           broadcastStateUpdate();
           sendJson(res, 200, { ok: true });
           return;
@@ -1312,7 +1403,7 @@ const handleRequest = async (req, res) => {
           active: body.active !== false
         };
         store.itinerary.push(item);
-        persistStore(true);
+        await persistStore(true);
         broadcastStateUpdate();
         sendJson(res, 201, { ok: true, item });
         return;
@@ -1329,7 +1420,7 @@ const handleRequest = async (req, res) => {
           else it.status = 'upcoming';
         });
         store.meta.eventStatus = 'live';
-        persistStore(true);
+        await persistStore(true);
         broadcastStateUpdate();
         sendJson(res, 200, { ok: true, liveItem: sorted[targetIdx] });
         return;
@@ -1349,14 +1440,14 @@ const handleRequest = async (req, res) => {
           if (body.sn !== undefined) item.sn = Number(body.sn) || item.sn;
           if (body.duration !== undefined) item.duration = Number(body.duration) || 0;
           if (body.active !== undefined) item.active = Boolean(body.active);
-          persistStore(true);
+          await persistStore(true);
           broadcastStateUpdate();
           sendJson(res, 200, { ok: true, item });
           return;
         }
         if (method === 'DELETE') {
           store.itinerary.splice(idx, 1);
-          persistStore(true);
+          await persistStore(true);
           broadcastStateUpdate();
           sendJson(res, 200, { ok: true });
           return;
@@ -1377,7 +1468,7 @@ const handleRequest = async (req, res) => {
           active: body.active !== false
         };
         store.wishes.push(wish);
-        persistStore(true);
+        await persistStore(true);
         broadcastStateUpdate();
         sendJson(res, 201, { ok: true, item: wish });
         return;
@@ -1393,14 +1484,14 @@ const handleRequest = async (req, res) => {
           if (body.message !== undefined) store.wishes[idx].message = String(body.message).slice(0, 320);
           if (body.name !== undefined) store.wishes[idx].name = String(body.name).slice(0, 80);
           if (body.department !== undefined) store.wishes[idx].department = String(body.department).slice(0, 80);
-          persistStore(true);
+          await persistStore(true);
           broadcastStateUpdate();
           sendJson(res, 200, { ok: true, item: store.wishes[idx] });
           return;
         }
         if (method === 'DELETE') {
           store.wishes.splice(idx, 1);
-          persistStore(true);
+          await persistStore(true);
           broadcastStateUpdate();
           sendJson(res, 200, { ok: true });
           return;
@@ -1413,7 +1504,7 @@ const handleRequest = async (req, res) => {
         const idx = store.feedback.findIndex((f) => f.id === match[1]);
         if (idx === -1) { sendJson(res, 404, { error: 'Feedback not found' }); return; }
         store.feedback.splice(idx, 1);
-        persistStore(true);
+        await persistStore(true);
         broadcastStateUpdate();
         sendJson(res, 200, { ok: true });
         return;
@@ -1464,7 +1555,7 @@ const handleRequest = async (req, res) => {
         for (const k of keys) {
           if (body[k] !== undefined) store[k] = body[k];
         }
-        persistStore(true);
+        await persistStore(true);
         broadcastStateUpdate();
         sendJson(res, 200, { ok: true });
         return;
@@ -1474,7 +1565,7 @@ const handleRequest = async (req, res) => {
         const savedAdmin = store.admin;
         const savedFeedback = store.feedback;
         const savedWishes = store.wishes;
-        execFile('python', [path.join(ROOT, 'seed_from_excel.py')], { cwd: ROOT }, (err, stdout, stderr) => {
+        execFile('python', [path.join(ROOT, 'seed_from_excel.py')], { cwd: ROOT }, async (err, stdout, stderr) => {
           if (err) {
             sendJson(res, 500, { error: 'Failed to re-seed from data.xlsx: ' + (stderr || err.message) });
             return;
@@ -1483,7 +1574,7 @@ const handleRequest = async (req, res) => {
           store.admin = savedAdmin;
           store.feedback = savedFeedback;
           store.wishes = savedWishes;
-          persistStore(true);
+          await persistStore(true);
           broadcastStateUpdate();
           sendJson(res, 200, { ok: true, output: stdout.trim() });
         });
@@ -1496,7 +1587,41 @@ const handleRequest = async (req, res) => {
 
     // ==================== UPLOADS & STATIC ====================
     if (pathname.startsWith('/uploads/')) {
-      serveStaticFile(res, UPLOADS_DIR, pathname.slice('/uploads/'.length), req);
+      const mediaKey = pathname.slice('/uploads/'.length);
+      if (db.isDbEnabled()) {
+        const media = await db.loadMediaFromDb(mediaKey);
+        if (media) {
+          const range = req?.headers?.range;
+          const total = media.buffer.length;
+          if (range && media.contentType.startsWith('video/')) {
+            const m = range.match(/bytes=(\d*)-(\d*)/);
+            if (m) {
+              const start = m[1] ? parseInt(m[1], 10) : 0;
+              const end = m[2] ? Math.min(parseInt(m[2], 10), total - 1) : total - 1;
+              if (start <= end && start < total) {
+                res.writeHead(206, {
+                  'Content-Range': `bytes ${start}-${end}/${total}`,
+                  'Accept-Ranges': 'bytes',
+                  'Content-Length': end - start + 1,
+                  'Content-Type': media.contentType,
+                  'Cache-Control': 'public, max-age=86400'
+                });
+                res.end(media.buffer.subarray(start, end + 1));
+                return;
+              }
+            }
+          }
+          res.writeHead(200, {
+            'Content-Type': media.contentType,
+            'Content-Length': total,
+            'Accept-Ranges': media.contentType.startsWith('video/') ? 'bytes' : 'none',
+            'Cache-Control': 'public, max-age=86400'
+          });
+          res.end(media.buffer);
+          return;
+        }
+      }
+      serveStaticFile(res, UPLOADS_DIR, mediaKey, req);
       return;
     }
 

@@ -1272,3 +1272,10 @@ subscribeLiveEvents({
     loadState();
   }
 });
+
+// On serverless hosts (Vercel), poll gently every 8s since SSE cannot hold open
+if (/\.vercel\.app$/i.test(window.location.hostname)) {
+  setInterval(() => {
+    if (!document.hidden) loadState();
+  }, 8000);
+}
