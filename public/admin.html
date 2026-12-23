@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Admin Studio — Subisu 26th Anniversary</title>
+  <meta name="theme-color" content="#002752">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/css/tokens.css">
+  <link rel="stylesheet" href="/css/base.css">
+  <link rel="stylesheet" href="/css/app.css">
+  <link rel="stylesheet" href="/css/admin.css?v=5">
+</head>
+<body>
+  <!-- Login Screen -->
+  <section id="login-screen" class="login-screen">
+    <div class="login-card">
+      <div class="login-brand">
+        <span id="login-emblem"></span>
+        <div>
+          <h1>Subisu Admin Studio</h1>
+          <p>26th Anniversary Control Room</p>
+        </div>
+      </div>
+      <form id="login-form" style="display:flex;flex-direction:column;gap:0.95rem;">
+        <div class="field">
+          <label for="login-user">Username</label>
+          <input id="login-user" type="text" class="input" autocomplete="username" autocorrect="off" autocapitalize="none" spellcheck="false" value="admin" required>
+        </div>
+        <div class="field">
+          <label for="login-pass">Password</label>
+          <input id="login-pass" type="password" class="input" autocomplete="current-password" required placeholder="Enter admin password">
+        </div>
+        <div id="login-error" class="text-sm hidden" style="color:var(--danger);" role="alert"></div>
+        <button type="submit" class="btn btn-primary" style="width:100%;">Sign In to Studio</button>
+        <div class="flex justify-between items-center text-xs text-muted mt-1">
+          <span>Default: <code>admin</code> / <code>Subisu@26</code></span>
+          <a href="/">← Back to Portal</a>
+        </div>
+      </form>
+    </div>
+  </section>
+
+  <!-- Authenticated Admin Workspace -->
+  <div id="admin-shell" class="admin-shell hidden">
+    <aside id="admin-sidebar" class="admin-sidebar" aria-label="Admin navigation">
+      <div class="sidebar-brand">
+        <span id="sidebar-emblem"></span>
+        <div>
+          <strong>SUBISU Studio</strong>
+          <span>26th Anniversary</span>
+        </div>
+      </div>
+
+      <nav class="admin-nav" id="admin-nav">
+        <button type="button" class="admin-nav-btn is-active" data-tab="overview"><span>📊 Overview</span></button>
+        <button type="button" class="admin-nav-btn" data-tab="visibility"><span>👁 Active / Hide</span></button>
+        <button type="button" class="admin-nav-btn" data-tab="live"><span>📡 Live &amp; Stage</span></button>
+        <button type="button" class="admin-nav-btn" data-tab="executives"><span>👔 Executives</span><span id="nav-cnt-exec" class="nav-count">0</span></button>
+        <button type="button" class="admin-nav-btn" data-tab="awards"><span>🏆 Awards &amp; Winners</span><span id="nav-cnt-awards" class="nav-count">0</span></button>
+        <button type="button" class="admin-nav-btn" data-tab="service"><span>🏅 Service Awardees</span><span id="nav-cnt-service" class="nav-count">0</span></button>
+        <button type="button" class="admin-nav-btn" data-tab="itinerary"><span>🕒 Schedule (Live)</span><span id="nav-cnt-it" class="nav-count">0</span></button>
+        <button type="button" class="admin-nav-btn" data-tab="wishes"><span>🎈 Wishes Wall</span><span id="nav-cnt-wishes" class="nav-count">0</span></button>
+        <button type="button" class="admin-nav-btn" data-tab="feedback"><span>💬 Feedback</span><span id="nav-cnt-fb" class="nav-count">0</span></button>
+        <button type="button" class="admin-nav-btn" data-tab="settings"><span>⚙️ Settings &amp; Data</span></button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <a href="/" target="_blank" rel="noopener" class="btn btn-ghost-dark btn-sm">↗ View Public Portal</a>
+        <a href="/stage" target="_blank" rel="noopener" class="btn btn-gold btn-sm">📺 Open LED Stage</a>
+        <button id="logout-btn" type="button" class="btn btn-ghost-dark btn-sm">Sign Out</button>
+      </div>
+    </aside>
+
+    <div class="admin-main">
+      <header class="admin-topbar">
+        <div class="flex items-center gap-2">
+          <button id="mobile-nav-btn" type="button" class="btn btn-outline btn-sm admin-mobile-menu">☰ Menu</button>
+          <h1 id="admin-page-title">Overview</h1>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <span id="admin-live-badge" class="badge badge-blue">Connected</span>
+          <button id="admin-refresh-btn" type="button" class="btn btn-outline btn-sm">↻ Sync</button>
+        </div>
+      </header>
+
+      <main id="admin-content" class="admin-content"></main>
+    </div>
+  </div>
+
+  <!-- Generic Editor Dialog -->
+  <dialog id="editor-dialog" class="dialog-wide" closedby="any" aria-labelledby="editor-dialog-title">
+    <div class="dialog-header">
+      <h1 id="editor-dialog-title">Edit Item</h1>
+      <button type="button" class="dialog-close" data-close-dialog="editor-dialog" aria-label="Close">×</button>
+    </div>
+    <div id="editor-dialog-body" class="dialog-body"></div>
+  </dialog>
+
+  <!-- Frame Preview Dialog -->
+  <dialog id="preview-dialog" class="dialog-narrow" closedby="any" aria-labelledby="preview-dialog-title">
+    <div class="dialog-header">
+      <h1 id="preview-dialog-title">Frame Preview</h1>
+      <button type="button" class="dialog-close" data-close-dialog="preview-dialog" aria-label="Close">×</button>
+    </div>
+    <div id="preview-dialog-body" class="dialog-body"></div>
+    <div class="dialog-footer">
+      <button type="button" class="btn btn-outline" data-close-dialog="preview-dialog">Close</button>
+    </div>
+  </dialog>
+
+  <script type="module" src="/js/admin.js?v=5"></script>
+</body>
+</html>

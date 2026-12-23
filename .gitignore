@@ -1,0 +1,14 @@
+# Temporary review screenshots
+snapshot/
+
+# Local runtime data & uploaded media (contains admin password hash, active sessions, and private uploads)
+data/store.json
+uploads/*
+!uploads/.gitkeep
+
+# OS / Editor / Logs
+node_modules/
+*.tmp
+*.log
+.DS_Store
+Thumbs.db

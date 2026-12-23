@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>LED Stage Spotlight — Subisu 26th Anniversary</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@700;800&family=Plus+Jakarta+Sans:wght@400;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/css/tokens.css">
+  <link rel="stylesheet" href="/css/base.css">
+  <link rel="stylesheet" href="/css/app.css">
+  <style>
+    body {
+      margin: 0;
+      min-block-size: 100dvh;
+      display: grid;
+      place-items: center;
+      background:
+        radial-gradient(ellipse 70% 60% at 50% 25%, rgba(159, 205, 255, 0.25), transparent 65%),
+        radial-gradient(ellipse 55% 45% at 85% 80%, rgba(243, 201, 105, 0.16), transparent 60%),
+        linear-gradient(140deg, #001126, #002752 48%, #0c4da2);
+      color: #ffffff;
+      padding: clamp(1.25rem, 4vw, 3rem);
+      overflow: hidden;
+    }
+    .stage-wrap {
+      inline-size: min(100%, 62rem);
+      text-align: center;
+    }
+    .stage-kicker {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.5rem;
+      padding: 0.35rem 1rem;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.12);
+      border: 1px solid rgba(243, 201, 105, 0.6);
+      color: var(--gold-300);
+      font-size: 0.9rem;
+      font-weight: 800;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      margin-block-end: 1.5rem;
+    }
+    .stage-title {
+      margin: 0;
+      font-family: var(--font-display);
+      font-size: clamp(2.2rem, 5vw, 4.4rem);
+      line-height: 1.08;
+      color: #ffffff;
+    }
+    .stage-sub {
+      margin: 1rem auto 0;
+      font-size: clamp(1.1rem, 2.2vw, 1.55rem);
+      color: var(--subisu-sky-100);
+      max-inline-size: 46rem;
+    }
+    .stage-frame-box {
+      max-inline-size: 34rem;
+      margin: 0 auto;
+    }
+    .stage-frame-box .congrats-frame {
+      padding: 2rem 1.75rem;
+    }
+    .stage-frame-box .frame-avatar-inner {
+      inline-size: 11rem;
+      block-size: 11rem;
+    }
+    .stage-frame-box .frame-person-name {
+      font-size: clamp(1.6rem, 3vw, 2.3rem);
+    }
+    .stage-footer-bar {
+      position: fixed;
+      inset-block-end: 1rem;
+      inset-inline: 1.5rem;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 0.85rem;
+      color: rgba(229, 241, 255, 0.72);
+    }
+    .stage-exit {
+      color: var(--subisu-sky-300);
+      padding: 0.35rem 0.8rem;
+      border-radius: 999px;
+      border: 1px solid rgba(159, 205, 255, 0.3);
+      background: rgba(0, 0, 0, 0.25);
+    }
+  </style>
+</head>
+<body>
+  <div id="stage-root" class="stage-wrap"></div>
+  <div class="stage-footer-bar">
+    <span id="stage-now">Subisu 26th Anniversary Celebration • Live Stage Display</span>
+    <div class="flex gap-2">
+      <button id="fs-btn" type="button" class="stage-exit" style="cursor:pointer;">⛶ Fullscreen</button>
+      <a href="/" class="stage-exit">← Portal</a>
+    </div>
+  </div>
+  <script type="module" src="/js/stage.js"></script>
+</body>
+</html>
