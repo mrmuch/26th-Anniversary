@@ -143,6 +143,8 @@ function setSectionVisible(id, visible) {
 }
 
 // Countdown Timer
+const DEFAULT_EVENT_DATE_ISO = '2027-01-01T08:30:00+05:45';
+
 function startCountdown(targetIso, eventStatus) {
   if (countdownTimer) clearInterval(countdownTimer);
   const heading = document.getElementById('countdown-heading');
@@ -159,7 +161,8 @@ function startCountdown(targetIso, eventStatus) {
       heading.textContent = 'Thank You for Celebrating!';
       return;
     }
-    const target = new Date(targetIso).getTime();
+    const parsedTarget = new Date(targetIso || DEFAULT_EVENT_DATE_ISO).getTime();
+    const target = Number.isFinite(parsedTarget) ? parsedTarget : new Date(DEFAULT_EVENT_DATE_ISO).getTime();
     const diff = Math.max(0, target - Date.now());
     if (diff === 0) {
       heading.textContent = 'Celebration Day Is Here!';

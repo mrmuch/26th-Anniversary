@@ -337,7 +337,7 @@ export async function downloadCongratsPoster({
   // Footer line
   ctx.fillStyle = 'rgba(255, 255, 255, 0.72)';
   ctx.font = '600 24px "Segoe UI", system-ui, sans-serif';
-  ctx.fillText('26 Years of Connecting Nepal  •  December 22, 2026', cx, 1252);
+  ctx.fillText('26 Years of Connecting Nepal  •  January 1, 2027', cx, 1252);
 
   const link = document.createElement('a');
   const safeName = String(name || 'awardee').toLowerCase().replace(/[^a-z0-9]+/g, '-');
