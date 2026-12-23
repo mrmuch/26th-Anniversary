@@ -249,6 +249,8 @@ function renderLiveFeed() {
   viewerPill.classList.toggle('hidden', !ls.showViewerCount);
   document.getElementById('viewer-count').textContent = Number(ls.viewerCount || 1).toLocaleString();
 
+  ensureLiveVideoControls();
+
   document.getElementById('stream-backup-wrap').classList.toggle('hidden', !ls.backupUrl);
   document.getElementById('switch-backup-btn').textContent = usingBackupStream ? 'Back to Primary Feed' : 'Switch Backup Feed';
 
@@ -294,6 +296,109 @@ function renderLiveFeed() {
   // On Stage & Up Next — Enhanced Live Broadcast Rundown
   renderOnStageRundown();
 }
+
+// Full-Page Cinema & Native Fullscreen Controls for Live Feed Video
+const EXPAND_SVG = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 3h6v6"/><path d="M9 21H3v-6"/><path d="m21 3-7 7"/><path d="m3 21 7-7"/></svg>';
+const COLLAPSE_SVG = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 14h6v6"/><path d="M20 10h-6V4"/><path d="m14 10 7-7"/><path d="m3 21 7-7"/></svg>';
+const FULLSCREEN_SVG = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3H5a2 2 0 0 0-2 2v3"/><path d="M21 8V5a2 2 0 0 0-2-2h-3"/><path d="M3 16v3a2 2 0 0 0 2 2h3"/><path d="M16 21h3a2 2 0 0 0 2-2v-3"/></svg>';
+
+function syncLiveFullPageButtons() {
+  const shell = document.querySelector('.video-shell');
+  const fpBtn = document.getElementById('video-fullpage-btn');
+  const fsBtn = document.getElementById('video-fullscreen-btn');
+  const isFullPage = Boolean(shell?.classList.contains('is-fullpage'));
+  const isNativeFs = Boolean(shell && document.fullscreenElement === shell);
+  document.body.classList.toggle('has-video-fullpage', isFullPage);
+
+  if (fpBtn) {
+    fpBtn.classList.toggle('is-active', isFullPage);
+    fpBtn.setAttribute('aria-pressed', String(isFullPage));
+    fpBtn.setAttribute('title', isFullPage ? 'Exit full page (Esc)' : 'Expand video to full page');
+    fpBtn.innerHTML = isFullPage
+      ? `${COLLAPSE_SVG}<span>Exit Full Page</span>`
+      : `${EXPAND_SVG}<span>Full Page</span>`;
+  }
+  if (fsBtn) {
+    fsBtn.classList.toggle('is-active', isNativeFs);
+    fsBtn.setAttribute('aria-pressed', String(isNativeFs));
+    fsBtn.setAttribute('title', isNativeFs ? 'Exit fullscreen' : 'True fullscreen');
+    fsBtn.innerHTML = isNativeFs
+      ? `${COLLAPSE_SVG}<span class="btn-lbl-desktop">Exit</span>`
+      : `${FULLSCREEN_SVG}<span class="btn-lbl-desktop">Fullscreen</span>`;
+  }
+}
+
+function toggleLiveFullPage(forceState) {
+  const shell = document.querySelector('.video-shell');
+  if (!shell) return;
+  const next = typeof forceState === 'boolean' ? forceState : !shell.classList.contains('is-fullpage');
+  if (!next && document.fullscreenElement === shell) {
+    document.exitFullscreen?.().catch(() => {});
+  }
+  shell.classList.toggle('is-fullpage', next);
+  syncLiveFullPageButtons();
+}
+
+function ensureLiveVideoControls() {
+  const topBar = document.querySelector('.video-overlay-top');
+  const viewerPill = document.getElementById('viewer-count-pill');
+  if (!topBar || !viewerPill || document.getElementById('video-top-actions')) return;
+
+  const actions = document.createElement('div');
+  actions.id = 'video-top-actions';
+  actions.className = 'video-top-actions';
+  viewerPill.before(actions);
+  actions.appendChild(viewerPill);
+
+  const fpBtn = document.createElement('button');
+  fpBtn.id = 'video-fullpage-btn';
+  fpBtn.type = 'button';
+  fpBtn.className = 'video-ctrl-btn';
+  fpBtn.addEventListener('click', () => toggleLiveFullPage());
+  actions.appendChild(fpBtn);
+
+  if (document.documentElement.requestFullscreen) {
+    const fsBtn = document.createElement('button');
+    fsBtn.id = 'video-fullscreen-btn';
+    fsBtn.type = 'button';
+    fsBtn.className = 'video-ctrl-btn video-ctrl-btn-subtle';
+    fsBtn.addEventListener('click', async () => {
+      const shell = document.querySelector('.video-shell');
+      if (!shell) return;
+      try {
+        if (document.fullscreenElement === shell) {
+          await document.exitFullscreen();
+        } else {
+          await shell.requestFullscreen();
+        }
+      } catch {
+        // Fallback to cinema full-page mode if native fullscreen is blocked
+        toggleLiveFullPage(true);
+      }
+    });
+    actions.appendChild(fsBtn);
+  }
+
+  syncLiveFullPageButtons();
+}
+
+document.addEventListener('fullscreenchange', syncLiveFullPageButtons);
+document.addEventListener('keydown', (e) => {
+  if (e.key !== 'Escape') return;
+  const execVid = document.querySelector('.exec-dialog-video.is-fullpage');
+  if (execVid) {
+    e.preventDefault();
+    execVid.classList.remove('is-fullpage');
+    const b = execVid.querySelector('.exec-video-expand-btn');
+    if (b) {
+      b.classList.remove('is-active');
+      b.innerHTML = `${EXPAND_SVG}<span>Full Page</span>`;
+    }
+    return;
+  }
+  const shell = document.querySelector('.video-shell.is-fullpage');
+  if (shell) toggleLiveFullPage(false);
+});
 
 let rundownFilter = 'upcoming';
 
@@ -595,9 +700,9 @@ function openExecModal(ex, autoplayVideo = false) {
   const hasVideo = Boolean(ex.videoUrl && ex.videoActive !== false);
   const embed = hasVideo ? resolveVideoEmbed('', ex.videoUrl, { autoplay: autoplayVideo, muted: false }) : { kind: 'standby' };
   const videoHtml = embed.kind === 'video'
-    ? `<div class="exec-dialog-video"><video src="${escapeHtml(embed.src)}" controls playsinline ${autoplayVideo ? 'autoplay' : ''}></video></div>`
+    ? `<div class="exec-dialog-video exec-video-wrap"><button type="button" class="video-ctrl-btn exec-video-expand-btn" data-exec-fullpage aria-pressed="false" title="Expand video to full page">${EXPAND_SVG}<span>Full Page</span></button><video src="${escapeHtml(embed.src)}" controls playsinline ${autoplayVideo ? 'autoplay' : ''}></video></div>`
     : embed.kind === 'iframe'
-    ? `<div class="exec-dialog-video"><iframe src="${escapeHtml(embed.src)}" title="${escapeHtml(ex.name)} Video Message" allow="autoplay; accelerometer; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share; fullscreen" allowfullscreen></iframe></div>`
+    ? `<div class="exec-dialog-video exec-video-wrap"><button type="button" class="video-ctrl-btn exec-video-expand-btn" data-exec-fullpage aria-pressed="false" title="Expand video to full page">${EXPAND_SVG}<span>Full Page</span></button><iframe src="${escapeHtml(embed.src)}" title="${escapeHtml(ex.name)} Video Message" allow="autoplay; accelerometer; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share; fullscreen" allowfullscreen></iframe></div>`
     : '';
 
   // Pause carousel rotation while modal is open
@@ -625,6 +730,34 @@ function openExecModal(ex, autoplayVideo = false) {
     document.querySelector('#exec-dialog-body video')?.play?.().catch(() => {});
   }
 }
+
+// Toggle full-page mode for executive message video
+document.getElementById('exec-dialog-body')?.addEventListener('click', (e) => {
+  const btn = e.target.closest('[data-exec-fullpage]');
+  if (!btn) return;
+  const wrap = btn.closest('.exec-dialog-video');
+  if (!wrap) return;
+  const active = wrap.classList.toggle('is-fullpage');
+  btn.classList.toggle('is-active', active);
+  btn.setAttribute('aria-pressed', String(active));
+  btn.innerHTML = active
+    ? `${COLLAPSE_SVG}<span>Exit Full Page</span>`
+    : `${EXPAND_SVG}<span>Full Page</span>`;
+});
+
+// Collapse executive video full-page before letting Esc close the dialog
+document.getElementById('exec-dialog')?.addEventListener('cancel', (e) => {
+  const execVid = document.querySelector('.exec-dialog-video.is-fullpage');
+  if (!execVid) return;
+  e.preventDefault();
+  execVid.classList.remove('is-fullpage');
+  const b = execVid.querySelector('.exec-video-expand-btn');
+  if (b) {
+    b.classList.remove('is-active');
+    b.setAttribute('aria-pressed', 'false');
+    b.innerHTML = `${EXPAND_SVG}<span>Full Page</span>`;
+  }
+});
 
 // Clear embedded video/audio cleanly whenever modal closes
 document.getElementById('exec-dialog')?.addEventListener('close', () => {
