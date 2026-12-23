@@ -1,0 +1,21 @@
+services:
+  - type: web
+    name: subisu-26th-anniversary
+    runtime: node
+    plan: starter
+    buildCommand: "echo 'Zero-dependency Node.js server ready'"
+    startCommand: "node server.js"
+    healthCheckPath: "/api/public/state"
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: STORAGE_DIR
+        value: /var/data
+      - key: SUBISU_ADMIN_USERNAME
+        value: admin
+      - key: SUBISU_ADMIN_PASSWORD
+        sync: false
+    disk:
+      name: subisu-anniversary-storage
+      mountPath: /var/data
+      sizeGB: 5

@@ -21,9 +21,11 @@ const { execFile } = require('node:child_process');
 const PORT = Number(process.env.PORT || 3026);
 const ROOT = __dirname;
 const PUBLIC_DIR = path.join(ROOT, 'public');
-const DATA_DIR = path.join(ROOT, 'data');
-const UPLOADS_DIR = path.join(ROOT, 'uploads');
+const STORAGE_ROOT = process.env.STORAGE_DIR ? path.resolve(process.env.STORAGE_DIR) : ROOT;
+const DATA_DIR = process.env.DATA_DIR ? path.resolve(process.env.DATA_DIR) : path.join(STORAGE_ROOT, 'data');
+const UPLOADS_DIR = process.env.UPLOADS_DIR ? path.resolve(process.env.UPLOADS_DIR) : path.join(STORAGE_ROOT, 'uploads');
 const STORE_PATH = path.join(DATA_DIR, 'store.json');
+const SEED_TEMPLATE_PATH = path.join(ROOT, 'data', 'seed-template.json');
 
 const UPLOAD_FOLDERS = {
   'executives-photo': 'executives/photos',
@@ -41,8 +43,20 @@ for (const sub of Object.values(UPLOAD_FOLDERS)) {
 }
 
 if (!fs.existsSync(STORE_PATH)) {
-  console.error('data/store.json not found. Run: python seed_from_excel.py');
-  process.exit(1);
+  if (fs.existsSync(SEED_TEMPLATE_PATH)) {
+    const template = JSON.parse(fs.readFileSync(SEED_TEMPLATE_PATH, 'utf-8'));
+    const initialPass = process.env.SUBISU_ADMIN_PASSWORD || 'Subisu@26';
+    template.admin = {
+      username: process.env.SUBISU_ADMIN_USERNAME || 'admin',
+      passwordHash: hashPassword(initialPass),
+      sessions: {}
+    };
+    fs.writeFileSync(STORE_PATH, JSON.stringify(template, null, 2), 'utf-8');
+    console.log(`Initialized ${STORE_PATH} from seed-template.json`);
+  } else {
+    console.error('data/store.json not found. Run: python seed_from_excel.py');
+    process.exit(1);
+  }
 }
 
 let store = JSON.parse(fs.readFileSync(STORE_PATH, 'utf-8'));

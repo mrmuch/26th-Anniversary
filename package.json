@@ -1,0 +1,13 @@
+{
+  "name": "subisu-26th-anniversary",
+  "version": "1.0.0",
+  "description": "Subisu Limited 26th Anniversary Celebration — Live Virtual Portal & Admin Studio (zero-dependency Node.js)",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "seed": "python seed_from_excel.py"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  }
+}

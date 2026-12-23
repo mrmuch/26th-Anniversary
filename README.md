@@ -52,5 +52,28 @@ Then open:
 - `public/index.html` — Virtual Audience Portal
 - `public/admin.html` — Admin Control Studio
 - `public/stage.html` — LED Stage Spotlight View
-- `uploads/` — Uploaded photos (created automatically)
+- `uploads/` — Uploaded photos/videos (created automatically)
 - `data/store.json` — Live persistent data store
+- `data/seed-template.json` — Clean credential-free seed template used on first cloud boot
+
+## Deploy Online (Full Admin, Uploads & Live SSE Supported)
+
+Because this app saves uploaded photos/videos and live data on disk with real-time SSE, deploy it to a persistent Node.js host (**Render**, **Railway**, or **Docker/VPS**) rather than serverless Vercel:
+
+### Option A: Render.com (1-Click Blueprint via `render.yaml`)
+1. Go to [render.com](https://render.com) → **New** → **Blueprint** → select `mrmuch/26th-Anniversary`.
+2. Set `SUBISU_ADMIN_PASSWORD` to your chosen strong Admin password.
+3. Click **Apply** — Render automatically mounts the persistent 5 GB disk at `/var/data` (`STORAGE_DIR=/var/data`) for both `store.json` and `uploads/`, auto-seeds from `seed-template.json` on first boot, and starts `node server.js`.
+
+### Option B: Railway.app (`railway.json`)
+1. Go to [railway.app](https://railway.app) → **New Project** → **Deploy from GitHub Repo** → select `mrmuch/26th-Anniversary`.
+2. Add a **Volume** mounted at `/var/data`.
+3. Set environment variables: `STORAGE_DIR=/var/data`, `SUBISU_ADMIN_PASSWORD=<your-password>`.
+4. Railway auto-runs `node server.js` with health checks on `/api/public/state`.
+
+### Option C: Docker / VPS
+```bash
+docker build -t subisu-26th-anniversary .
+docker run -d -p 3026:3026 -v subisu_data:/var/data -e SUBISU_ADMIN_PASSWORD="YourStrongPassword" subisu-26th-anniversary
+```
+
