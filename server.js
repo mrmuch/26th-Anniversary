@@ -19,9 +19,12 @@ const crypto = require('node:crypto');
 const { execFile } = require('node:child_process');
 
 const PORT = Number(process.env.PORT || 3026);
+const IS_VERCEL = Boolean(process.env.VERCEL);
 const ROOT = __dirname;
 const PUBLIC_DIR = path.join(ROOT, 'public');
-const STORAGE_ROOT = process.env.STORAGE_DIR ? path.resolve(process.env.STORAGE_DIR) : ROOT;
+const STORAGE_ROOT = process.env.STORAGE_DIR
+  ? path.resolve(process.env.STORAGE_DIR)
+  : (IS_VERCEL ? '/tmp/subisu-anniversary' : ROOT);
 const DATA_DIR = process.env.DATA_DIR ? path.resolve(process.env.DATA_DIR) : path.join(STORAGE_ROOT, 'data');
 const UPLOADS_DIR = process.env.UPLOADS_DIR ? path.resolve(process.env.UPLOADS_DIR) : path.join(STORAGE_ROOT, 'uploads');
 const STORE_PATH = path.join(DATA_DIR, 'store.json');
@@ -125,16 +128,18 @@ function getViewerCount() {
   return sseClients.size + Number(store.liveStream?.currentViewerBoost || 0);
 }
 
-// Periodic keep-alive & viewer count sync
-setInterval(() => {
-  for (const res of sseClients) {
-    try {
-      res.write(`: heartbeat ${Date.now()}\n\n`);
-    } catch {
-      sseClients.delete(res);
+// Periodic keep-alive & viewer count sync (disabled on serverless Vercel)
+if (!IS_VERCEL) {
+  setInterval(() => {
+    for (const res of sseClients) {
+      try {
+        res.write(`: heartbeat ${Date.now()}\n\n`);
+      } catch {
+        sseClients.delete(res);
+      }
     }
-  }
-}, 25000);
+  }, 25000);
+}
 
 // Password verification (matches seed_from_excel.py scrypt format)
 function hashPassword(password) {
@@ -519,6 +524,19 @@ const server = http.createServer(async (req, res) => {
 
     // ==================== SSE STREAM ====================
     if (pathname === '/api/events' && method === 'GET') {
+      if (IS_VERCEL) {
+        // Serverless functions cannot keep SSE sockets open indefinitely
+        res.writeHead(200, {
+          'Content-Type': 'text/event-stream; charset=utf-8',
+          'Cache-Control': 'no-cache, no-transform'
+        });
+        res.write(`retry: 10000\n`);
+        res.write(
+          `event: connected\ndata: ${JSON.stringify({ viewerCount: Math.max(1, getViewerCount()), updatedAt: store.meta.updatedAt })}\n\n`
+        );
+        res.end();
+        return;
+      }
       res.writeHead(200, {
         'Content-Type': 'text/event-stream; charset=utf-8',
         'Cache-Control': 'no-cache, no-transform',
@@ -1454,12 +1472,16 @@ const server = http.createServer(async (req, res) => {
   }
 });
 
-server.listen(PORT, '0.0.0.0', () => {
-  console.log(`\n  ====================================================`);
-  console.log(`   Subisu 26th Anniversary Celebration Portal`);
-  console.log(`   Public Audience : http://localhost:${PORT}`);
-  console.log(`   Admin Studio    : http://localhost:${PORT}/admin`);
-  console.log(`   LED Stage Mode  : http://localhost:${PORT}/stage`);
-  console.log(`   Default Login   : admin / Subisu@26`);
-  console.log(`  ====================================================\n`);
-});
+if (!IS_VERCEL && require.main === module) {
+  server.listen(PORT, '0.0.0.0', () => {
+    console.log(`\n  ====================================================`);
+    console.log(`   Subisu 26th Anniversary Celebration Portal`);
+    console.log(`   Public Audience : http://localhost:${PORT}`);
+    console.log(`   Admin Studio    : http://localhost:${PORT}/admin`);
+    console.log(`   LED Stage Mode  : http://localhost:${PORT}/stage`);
+    console.log(`   Default Login   : admin / Subisu@26`);
+    console.log(`  ====================================================\n`);
+  });
+}
+
+module.exports = (req, res) => server.emit('request', req, res);
