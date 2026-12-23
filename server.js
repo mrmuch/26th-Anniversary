@@ -591,6 +591,14 @@ function buildPublicState() {
         .filter((w) => w.active !== false)
         .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt))
         .slice(0, 60)
+        .map((w) => ({
+          id: w.id,
+          name: w.name,
+          department: w.department,
+          message: w.message,
+          createdAt: w.createdAt,
+          active: w.active
+        }))
     : [];
 
   const liveIt = store.itinerary.find((it) => it.active !== false && it.status === 'live') || null;
@@ -661,8 +669,123 @@ function buildAdminState() {
 }
 
 function csvCell(val) {
-  const s = String(val ?? '').replace(/"/g, '""');
-  return `"${s}"`;
+  let s = String(val ?? '');
+  // Neutralize CSV / Excel formula injection (CWE-1236)
+  if (/^[=+\-@\t\r]/.test(s)) s = "'" + s;
+  return `"${s.replace(/"/g, '""')}"`;
+}
+
+// Security helper: strip prototype pollution keys recursively
+function stripUnsafeKeys(value, depth = 0) {
+  if (depth > 10 || value === null || typeof value !== 'object') return value;
+  if (Array.isArray(value)) return value.map((item) => stripUnsafeKeys(item, depth + 1));
+  const clean = {};
+  for (const [k, v] of Object.entries(value)) {
+    if (k === '__proto__' || k === 'constructor' || k === 'prototype') continue;
+    clean[k] = stripUnsafeKeys(v, depth + 1);
+  }
+  return clean;
+}
+
+// Security helper: verify magic bytes match declared media extension
+function matchesMediaSignature(buf, ext) {
+  if (!Buffer.isBuffer(buf) || buf.length < 12) return false;
+  switch (ext) {
+    case '.png':
+      return buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4E && buf[3] === 0x47
+        && buf[4] === 0x0D && buf[5] === 0x0A && buf[6] === 0x1A && buf[7] === 0x0A;
+    case '.jpg':
+    case '.jpeg':
+      return buf[0] === 0xFF && buf[1] === 0xD8 && buf[2] === 0xFF;
+    case '.gif':
+      return buf.subarray(0, 6).toString('ascii') === 'GIF87a'
+        || buf.subarray(0, 6).toString('ascii') === 'GIF89a';
+    case '.webp':
+      return buf.subarray(0, 4).toString('ascii') === 'RIFF'
+        && buf.subarray(8, 12).toString('ascii') === 'WEBP';
+    case '.mp4':
+    case '.mov':
+      return buf.subarray(4, 8).toString('ascii') === 'ftyp';
+    case '.webm':
+      return buf[0] === 0x1A && buf[1] === 0x45 && buf[2] === 0xDF && buf[3] === 0xA3;
+    case '.ogg':
+      return buf.subarray(0, 4).toString('ascii') === 'OggS';
+    default:
+      return false;
+  }
+}
+
+// Security helper: strict same-origin check when Origin header is present
+function isSameOriginRequest(req) {
+  const origin = req.headers.origin;
+  if (!origin) return true; // same-origin navigation / non-browser client
+  try {
+    const o = new URL(origin);
+    const host = String(req.headers['x-forwarded-host'] || req.headers.host || '').split(',')[0].trim();
+    return Boolean(host) && o.host.toLowerCase() === host.toLowerCase();
+  } catch {
+    return false;
+  }
+}
+
+// Security helper: extract client IP safely
+function getClientIp(req) {
+  const xff = String(req.headers['x-forwarded-for'] || '').split(',')[0].trim();
+  return (xff || req.socket?.remoteAddress || 'unknown').slice(0, 64);
+}
+
+// Security helper: timing-safe string compare
+function safeEqualString(a, b) {
+  const ha = crypto.createHash('sha256').update(String(a || '')).digest();
+  const hb = crypto.createHash('sha256').update(String(b || '')).digest();
+  return crypto.timingSafeEqual(ha, hb);
+}
+
+// Prune expired admin sessions (prevents unbounded growth)
+function pruneAdminSessions() {
+  const now = Date.now();
+  for (const [tok, sess] of Object.entries(store.admin.sessions || {})) {
+    if (!sess || now > Number(sess.expiresAt || 0)) {
+      delete store.admin.sessions[tok];
+    }
+  }
+  const entries = Object.entries(store.admin.sessions || {});
+  if (entries.length > 25) {
+    entries
+      .sort((a, b) => Number(a[1]?.createdAt || 0) - Number(b[1]?.createdAt || 0))
+      .slice(0, entries.length - 25)
+      .forEach(([tok]) => delete store.admin.sessions[tok]);
+  }
+}
+
+// Content Security Policy (zero unsafe-eval, zero inline scripts; compatible with GIS + video embeds)
+const APP_CSP = [
+  "default-src 'self'",
+  "script-src 'self' https://accounts.google.com",
+  "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://accounts.google.com",
+  "font-src 'self' https://fonts.gstatic.com data:",
+  "img-src 'self' data: blob: https:",
+  "media-src 'self' blob: https:",
+  "frame-src 'self' https://www.youtube.com https://www.youtube-nocookie.com https://player.vimeo.com https://www.facebook.com https://accounts.google.com",
+  "connect-src 'self' https://accounts.google.com https://oauth2.googleapis.com",
+  "object-src 'none'",
+  "base-uri 'self'",
+  "frame-ancestors 'none'",
+  "form-action 'self'"
+].join('; ');
+
+function applySecurityHeaders(req, res, isUpload = false) {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-Frame-Options', 'DENY');
+  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+  res.setHeader('X-DNS-Prefetch-Control', 'off');
+  res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), payment=(), usb=()');
+  res.setHeader('Cross-Origin-Opener-Policy', 'same-origin-allow-popups');
+  res.setHeader('Content-Security-Policy', isUpload ? 'sandbox' : APP_CSP);
+  const proto = String(req?.headers?.['x-forwarded-proto'] || '').split(',')[0].trim();
+  if (IS_VERCEL || proto === 'https') {
+    res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains; preload');
+  }
 }
 
 // MIME map
@@ -687,8 +810,9 @@ const MIME_TYPES = {
 };
 
 function serveStaticFile(res, baseDir, relPath, req = null) {
-  const safePath = path.resolve(baseDir, '.' + path.posix.normalize('/' + relPath));
-  if (!safePath.startsWith(path.resolve(baseDir))) {
+  const rootDir = path.resolve(baseDir);
+  const safePath = path.resolve(rootDir, '.' + path.posix.normalize('/' + relPath));
+  if (safePath !== rootDir && !safePath.startsWith(rootDir + path.sep)) {
     sendText(res, 403, 'Forbidden');
     return;
   }
@@ -709,7 +833,7 @@ function serveStaticFile(res, baseDir, relPath, req = null) {
         const total = stats.size;
         const start = m[1] ? parseInt(m[1], 10) : 0;
         const end = m[2] ? Math.min(parseInt(m[2], 10), total - 1) : total - 1;
-        if (start <= end && start < total) {
+        if (Number.isFinite(start) && Number.isFinite(end) && start >= 0 && start <= end && start < total) {
           res.writeHead(206, {
             'Content-Range': `bytes ${start}-${end}/${total}`,
             'Accept-Ranges': 'bytes',
@@ -733,13 +857,37 @@ function serveStaticFile(res, baseDir, relPath, req = null) {
   });
 }
 
-// Simple rate limiter for public endpoints
-const reactionCooldown = new Map();
+// Bounded rate limiters (auto-evicting to prevent memory exhaustion DoS)
+const rateLimitBuckets = new Map();
 function allowPublicAction(key, minMs = 250) {
   const now = Date.now();
-  const prev = reactionCooldown.get(key) || 0;
+  if (rateLimitBuckets.size > 5000) {
+    for (const [k, v] of rateLimitBuckets) {
+      if (typeof v === 'number' && now - v > 60000) rateLimitBuckets.delete(k);
+    }
+  }
+  const prev = rateLimitBuckets.get(key) || 0;
   if (now - prev < minMs) return false;
-  reactionCooldown.set(key, now);
+  rateLimitBuckets.set(key, now);
+  return true;
+}
+
+function checkRateLimit(bucket, key, maxHits, windowMs) {
+  const mapKey = `${bucket}:${key}`;
+  const now = Date.now();
+  if (rateLimitBuckets.size > 5000) {
+    for (const [k, v] of rateLimitBuckets) {
+      if (Array.isArray(v) && (!v.length || now - v[v.length - 1] > 3600000)) rateLimitBuckets.delete(k);
+    }
+  }
+  const prev = rateLimitBuckets.get(mapKey);
+  const hits = Array.isArray(prev) ? prev.filter((ts) => now - ts < windowMs) : [];
+  if (hits.length >= maxHits) {
+    rateLimitBuckets.set(mapKey, hits);
+    return false;
+  }
+  hits.push(now);
+  rateLimitBuckets.set(mapKey, hits);
   return true;
 }
 
@@ -747,30 +895,41 @@ const handleRequest = async (req, res) => {
   try {
     const parsedUrl = new URL(req.url || '/', `http://${req.headers.host || 'localhost'}`);
     const rewritePath = parsedUrl.searchParams.get('__path');
-    const pathname = decodeURIComponent(rewritePath ? rewritePath.split('?')[0] : parsedUrl.pathname);
+    let pathname;
+    try {
+      pathname = decodeURIComponent(rewritePath ? rewritePath.split('?')[0] : parsedUrl.pathname);
+    } catch {
+      sendJson(res, 400, { error: 'Invalid request path encoding.' });
+      return;
+    }
+    if (pathname.includes('\0')) {
+      sendJson(res, 400, { error: 'Invalid request path.' });
+      return;
+    }
     const method = req.method || 'GET';
 
-    // Basic security headers
-    res.setHeader('X-Content-Type-Options', 'nosniff');
-    res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+    // Apply hardened HTTP security headers to every response
+    applySecurityHeaders(req, res, pathname.startsWith('/uploads/'));
+
+    // Reject cross-origin state-changing requests (defense against CSRF)
+    if (['POST', 'PATCH', 'PUT', 'DELETE'].includes(method) && !isSameOriginRequest(req)) {
+      sendJson(res, 403, { error: 'Cross-origin request denied.' });
+      return;
+    }
 
     // Always load authoritative latest state from Neon Postgres when connected
     if (db.isDbEnabled() && pathname.startsWith('/api/')) {
       await syncStoreFromDb();
     }
 
-    // Health check endpoint (useful for Render, Railway & Vercel diagnostics)
+    // Health check endpoint (minimal non-sensitive diagnostics only)
     if (pathname === '/api/health' && method === 'GET') {
       const mediaCount = db.isDbEnabled() ? await db.countMediaInDb() : 0;
       sendJson(res, 200, {
         ok: true,
-        isVercel: IS_VERCEL,
         storage: db.isDbEnabled() ? 'neon-postgres' : 'local-file',
-        dbEnvKeys: db.getDetectedEnvKeys(),
         mediaCount,
-        initError,
-        storeExists: fs.existsSync(STORE_PATH),
-        seedExists: fs.existsSync(SEED_TEMPLATE_PATH),
+        initError: initError ? 'initialization_error' : null,
         counts: {
           awards: store.awardCategories.length,
           serviceAwardees: store.serviceAwardees.length,
@@ -871,6 +1030,10 @@ const handleRequest = async (req, res) => {
     }
 
     if (pathname === '/api/public/auth/google' && method === 'POST') {
+      if (!checkRateLimit('gauth', getClientIp(req), 20, 5 * 60 * 1000)) {
+        sendJson(res, 429, { error: 'Too many sign-in attempts. Please wait a few minutes and try again.' });
+        return;
+      }
       const clientId = getGoogleClientId();
       if (!clientId) {
         sendJson(res, 503, { error: 'Google Sign-In is not configured yet. Ask the admin to add a Google Client ID in Settings.' });
@@ -928,6 +1091,10 @@ const handleRequest = async (req, res) => {
     }
 
     if (pathname === '/api/public/feedback' && method === 'POST') {
+      if (!checkRateLimit('feedback', getClientIp(req), 15, 10 * 60 * 1000)) {
+        sendJson(res, 429, { error: 'Too many feedback requests. Please try again in a few minutes.' });
+        return;
+      }
       const body = await readJsonBody(req, 32768);
       if (store.sections?.feedback?.active === false) {
         sendJson(res, 403, { error: 'Feedback form is currently closed.' });
@@ -1019,6 +1186,10 @@ const handleRequest = async (req, res) => {
     }
 
     if (pathname === '/api/public/wish' && method === 'POST') {
+      if (!checkRateLimit('wish', getClientIp(req), 8, 10 * 60 * 1000)) {
+        sendJson(res, 429, { error: 'Too many wishes posted recently. Please wait a few minutes.' });
+        return;
+      }
       const body = await readJsonBody(req, 16384);
       const message = String(body.message || '').trim().slice(0, 320);
       if (message.length < 3) {
@@ -1042,17 +1213,26 @@ const handleRequest = async (req, res) => {
 
     // ==================== ADMIN AUTH ====================
     if (pathname === '/api/admin/login' && method === 'POST') {
+      const clientIp = getClientIp(req);
+      if (!checkRateLimit('admin_login', clientIp, 8, 15 * 60 * 1000)) {
+        sendJson(res, 429, { error: 'Too many login attempts. Please wait 15 minutes and try again.' });
+        return;
+      }
       const body = await readJsonBody(req, 8192);
       const username = String(body.username || '').trim();
       const password = String(body.password || '');
-      if (username !== store.admin.username || !verifyPassword(password, store.admin.passwordHash)) {
+      const userMatch = safeEqualString(username, store.admin.username);
+      const passMatch = verifyPassword(password, store.admin.passwordHash);
+      if (!userMatch || !passMatch) {
+        console.warn(`[SECURITY] Failed admin login attempt from ${clientIp}`);
         sendJson(res, 401, { error: 'Invalid username or password.' });
         return;
       }
+      pruneAdminSessions();
       const token = crypto.randomBytes(32).toString('hex');
       const maxAgeSec = 60 * 60 * 12; // 12 hours
       store.admin.sessions[token] = {
-        username,
+        username: store.admin.username,
         createdAt: Date.now(),
         expiresAt: Date.now() + maxAgeSec * 1000
       };
@@ -1060,9 +1240,9 @@ const handleRequest = async (req, res) => {
       sendJson(
         res,
         200,
-        { ok: true, username },
+        { ok: true, username: store.admin.username },
         {
-          'Set-Cookie': `subisu_admin=${encodeURIComponent(token)}; HttpOnly; Path=/; SameSite=Lax; Max-Age=${maxAgeSec}`
+          'Set-Cookie': `subisu_admin=${encodeURIComponent(token)}; HttpOnly; Path=/; SameSite=Lax; Max-Age=${maxAgeSec}${cookieSecurityAttr(req)}`
         }
       );
       return;
@@ -1078,13 +1258,14 @@ const handleRequest = async (req, res) => {
         res,
         200,
         { ok: true },
-        { 'Set-Cookie': 'subisu_admin=; HttpOnly; Path=/; SameSite=Lax; Max-Age=0' }
+        { 'Set-Cookie': `subisu_admin=; HttpOnly; Path=/; SameSite=Lax; Max-Age=0${cookieSecurityAttr(req)}` }
       );
       return;
     }
 
     if (pathname === '/api/admin/me' && method === 'GET') {
-      sendJson(res, 200, { authenticated: isAuthenticated(req), username: store.admin.username });
+      const authd = isAuthenticated(req);
+      sendJson(res, 200, authd ? { authenticated: true, username: store.admin.username } : { authenticated: false });
       return;
     }
 
@@ -1105,11 +1286,17 @@ const handleRequest = async (req, res) => {
           sendJson(res, 400, { error: 'Current password is incorrect.' });
           return;
         }
-        if (next.length < 6) {
-          sendJson(res, 400, { error: 'New password must be at least 6 characters.' });
+        if (next.length < 8) {
+          sendJson(res, 400, { error: 'New password must be at least 8 characters.' });
           return;
         }
+        const currentToken = getSessionToken(req);
         store.admin.passwordHash = hashPassword(next);
+        // Revoke all other admin sessions after password rotation
+        store.admin.sessions = currentToken && store.admin.sessions[currentToken]
+          ? { [currentToken]: store.admin.sessions[currentToken] }
+          : {};
+        console.info('[SECURITY] Admin password updated; other sessions revoked.');
         await persistStore(true);
         sendJson(res, 200, { ok: true });
         return;
@@ -1275,6 +1462,10 @@ const handleRequest = async (req, res) => {
             return;
           }
           const buffer = Buffer.concat(chunks);
+          if (!matchesMediaSignature(buffer, ext)) {
+            sendJson(res, 400, { error: 'File content does not match the declared image/video format.' });
+            return;
+          }
           await db.saveMediaToDb({ mediaPath: mediaKey, contentType: resolvedMime, buffer });
           sendJson(res, 201, {
             ok: true,
@@ -1293,6 +1484,8 @@ const handleRequest = async (req, res) => {
 
         let received = 0;
         let failed = false;
+        let headerChecked = false;
+        let headBuf = Buffer.alloc(0);
         const ws = fs.createWriteStream(destPath);
 
         const cleanupFail = (status, msg) => {
@@ -1310,12 +1503,27 @@ const handleRequest = async (req, res) => {
             req.destroy();
             return;
           }
+          if (!headerChecked) {
+            headBuf = Buffer.concat([headBuf, chunk]);
+            if (headBuf.length >= 16) {
+              headerChecked = true;
+              if (!matchesMediaSignature(headBuf, ext)) {
+                cleanupFail(400, 'File content does not match the declared image/video format.');
+                req.destroy();
+                return;
+              }
+            }
+          }
           if (!failed) ws.write(chunk);
         });
         req.on('end', () => {
           if (failed) return;
           if (received === 0) {
             cleanupFail(400, 'Empty file uploaded.');
+            return;
+          }
+          if (!headerChecked && !matchesMediaSignature(headBuf, ext)) {
+            cleanupFail(400, 'File content does not match the declared image/video format.');
             return;
           }
           ws.end(() => {
@@ -1350,7 +1558,12 @@ const handleRequest = async (req, res) => {
           return;
         }
         const extMap = { 'image/png': '.png', 'image/jpeg': '.jpg', 'image/jpg': '.jpg', 'image/webp': '.webp', 'image/gif': '.gif' };
-        const filename = `${Date.now()}-${crypto.randomBytes(6).toString('hex')}${extMap[mime] || '.png'}`;
+        const ext = extMap[mime] || '.png';
+        if (!matchesMediaSignature(buf, ext)) {
+          sendJson(res, 400, { error: 'Image content does not match the declared file format.' });
+          return;
+        }
+        const filename = `${Date.now()}-${crypto.randomBytes(6).toString('hex')}${ext}`;
         const mediaKey = `${subFolder}/${filename}`;
         if (db.isDbEnabled()) {
           await db.saveMediaToDb({ mediaPath: mediaKey, contentType: mime, buffer: buf });
@@ -1874,10 +2087,23 @@ const handleRequest = async (req, res) => {
       }
 
       if (pathname === '/api/admin/import.json' && method === 'POST') {
-        const body = await readJsonBody(req, 10 * 1024 * 1024);
-        const keys = ['meta', 'sections', 'liveStream', 'executives', 'awardCategories', 'serviceGroups', 'serviceAwardees', 'itinerary', 'wishes', 'feedback', 'reactions'];
-        for (const k of keys) {
-          if (body[k] !== undefined) store[k] = body[k];
+        const rawBody = await readJsonBody(req, 10 * 1024 * 1024);
+        const body = stripUnsafeKeys(rawBody);
+        if (!body || typeof body !== 'object' || Array.isArray(body)) {
+          sendJson(res, 400, { error: 'Invalid backup JSON object.' });
+          return;
+        }
+        const objKeys = ['meta', 'sections', 'liveStream', 'reactions'];
+        const arrKeys = ['executives', 'awardCategories', 'serviceGroups', 'serviceAwardees', 'itinerary', 'wishes', 'feedback'];
+        for (const k of objKeys) {
+          if (body[k] !== undefined && body[k] && typeof body[k] === 'object' && !Array.isArray(body[k])) {
+            store[k] = body[k];
+          }
+        }
+        for (const k of arrKeys) {
+          if (body[k] !== undefined && Array.isArray(body[k])) {
+            store[k] = body[k];
+          }
         }
         await persistStore(true);
         broadcastStateUpdate();
@@ -1886,16 +2112,23 @@ const handleRequest = async (req, res) => {
       }
 
       if (pathname === '/api/admin/reseed-excel' && method === 'POST') {
+        if (IS_VERCEL) {
+          sendJson(res, 403, { error: 'Excel re-seeding is disabled on serverless deployments.' });
+          return;
+        }
         const savedAdmin = store.admin;
+        const savedAuthConfig = store.authConfig;
         const savedFeedback = store.feedback;
         const savedWishes = store.wishes;
-        execFile('python', [path.join(ROOT, 'seed_from_excel.py')], { cwd: ROOT }, async (err, stdout, stderr) => {
+        execFile('python', [path.join(ROOT, 'seed_from_excel.py')], { cwd: ROOT }, async (err, stdout) => {
           if (err) {
-            sendJson(res, 500, { error: 'Failed to re-seed from data.xlsx: ' + (stderr || err.message) });
+            console.error('Re-seed error:', err);
+            sendJson(res, 500, { error: 'Failed to re-seed from data.xlsx.' });
             return;
           }
           store = JSON.parse(fs.readFileSync(STORE_PATH, 'utf-8'));
           store.admin = savedAdmin;
+          store.authConfig = savedAuthConfig;
           store.feedback = savedFeedback;
           store.wishes = savedWishes;
           await persistStore(true);
@@ -1922,7 +2155,7 @@ const handleRequest = async (req, res) => {
             if (m) {
               const start = m[1] ? parseInt(m[1], 10) : 0;
               const end = m[2] ? Math.min(parseInt(m[2], 10), total - 1) : total - 1;
-              if (start <= end && start < total) {
+              if (Number.isFinite(start) && Number.isFinite(end) && start >= 0 && start <= end && start < total) {
                 res.writeHead(206, {
                   'Content-Range': `bytes ${start}-${end}/${total}`,
                   'Accept-Ranges': 'bytes',
@@ -1965,7 +2198,11 @@ const handleRequest = async (req, res) => {
     serveStaticFile(res, PUBLIC_DIR, pathname.slice(1));
   } catch (err) {
     console.error('Server error:', err);
-    sendJson(res, 500, { error: err.message || 'Internal Server Error' });
+    if (!res.headersSent) {
+      const msg = err?.message === 'Payload too large' ? 'Payload too large' : err?.message === 'Invalid JSON payload' ? 'Invalid JSON payload' : 'Internal Server Error';
+      const code = err?.message === 'Payload too large' ? 413 : err?.message === 'Invalid JSON payload' ? 400 : 500;
+      sendJson(res, code, { error: msg });
+    }
   }
 };
 
@@ -1978,7 +2215,9 @@ if (!IS_VERCEL && require.main === module) {
     console.log(`   Public Audience : http://localhost:${PORT}`);
     console.log(`   Admin Studio    : http://localhost:${PORT}/admin`);
     console.log(`   LED Stage Mode  : http://localhost:${PORT}/stage`);
-    console.log(`   Default Login   : admin / Subisu@26`);
+    if (!process.env.SUBISU_ADMIN_PASSWORD) {
+      console.log(`   [SECURITY] Set SUBISU_ADMIN_PASSWORD env var or rotate password in Admin Studio.`);
+    }
     console.log(`  ====================================================\n`);
   });
 }

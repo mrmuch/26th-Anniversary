@@ -1,4 +1,4 @@
-// Vercel Serverless Function entrypoint with safe error diagnostics
+// Vercel Serverless Function entrypoint with sanitized error responses
 let appHandler = null;
 let loadError = null;
 
@@ -13,23 +13,19 @@ module.exports = async (req, res) => {
   if (loadError) {
     res.statusCode = 500;
     res.setHeader('Content-Type', 'application/json; charset=utf-8');
-    res.end(JSON.stringify({
-      error: 'Server module failed to load',
-      message: loadError.message,
-      code: loadError.code || null,
-      stack: String(loadError.stack || '').split('\n').slice(0, 8)
-    }));
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.end(JSON.stringify({ error: 'Service temporarily unavailable.' }));
     return;
   }
   try {
     return await appHandler(req, res);
   } catch (err) {
-    res.statusCode = 500;
-    res.setHeader('Content-Type', 'application/json; charset=utf-8');
-    res.end(JSON.stringify({
-      error: 'Handler execution error',
-      message: err.message,
-      stack: String(err.stack || '').split('\n').slice(0, 8)
-    }));
+    console.error('Handler execution error:', err);
+    if (!res.headersSent) {
+      res.statusCode = 500;
+      res.setHeader('Content-Type', 'application/json; charset=utf-8');
+      res.setHeader('X-Content-Type-Options', 'nosniff');
+      res.end(JSON.stringify({ error: 'Internal Server Error' }));
+    }
   }
 };

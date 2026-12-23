@@ -1819,7 +1819,7 @@ function renderSettingsTab(el) {
       <div class="panel-head"><h2>Change Admin Password</h2></div>
       <form id="pw-form" class="admin-form-grid" style="max-inline-size:38rem;">
         <div class="field"><label for="pw-cur">Current Password</label><input id="pw-cur" type="password" class="input" required></div>
-        <div class="field"><label for="pw-new">New Password (min 6 chars)</label><input id="pw-new" type="password" minlength="6" class="input" required></div>
+        <div class="field"><label for="pw-new">New Password (min 8 chars)</label><input id="pw-new" type="password" minlength="8" class="input" required></div>
         <div class="col-span-full"><button type="submit" class="btn btn-primary">Update Password</button></div>
       </form>
     </div>
