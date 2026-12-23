@@ -247,7 +247,7 @@ function renderLiveFeed() {
 
   const viewerPill = document.getElementById('viewer-count-pill');
   viewerPill.classList.toggle('hidden', !ls.showViewerCount);
-  document.getElementById('viewer-count').textContent = Number(ls.viewerCount || 1).toLocaleString();
+  viewerPill.innerHTML = `👁 <span id="viewer-count">${Number(ls.viewerCount || 1).toLocaleString()}</span><span class="btn-lbl-desktop"> Watching</span>`;
 
   ensureLiveVideoControls();
 
@@ -258,6 +258,8 @@ function renderLiveFeed() {
   const streamKey = `${ls.sourceType}|${activeUrl}|${ls.posterText}|${ls.isLive}`;
   if (streamKey !== lastStreamKey) {
     lastStreamKey = streamKey;
+    liveSoundOn = false;
+    syncLiveSoundButton();
     const stage = document.getElementById('video-stage');
     const embed = resolveVideoEmbed(ls.sourceType, activeUrl, { autoplay: true, muted: true });
     if (embed.kind === 'video') {
@@ -297,10 +299,56 @@ function renderLiveFeed() {
   renderOnStageRundown();
 }
 
-// Full-Page Cinema & Native Fullscreen Controls for Live Feed Video
+// Full-Page Cinema, Sound Toggle & Native Fullscreen Controls for Live Feed Video
 const EXPAND_SVG = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 3h6v6"/><path d="M9 21H3v-6"/><path d="m21 3-7 7"/><path d="m3 21 7-7"/></svg>';
 const COLLAPSE_SVG = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 14h6v6"/><path d="M20 10h-6V4"/><path d="m14 10 7-7"/><path d="m3 21 7-7"/></svg>';
 const FULLSCREEN_SVG = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3H5a2 2 0 0 0-2 2v3"/><path d="M21 8V5a2 2 0 0 0-2-2h-3"/><path d="M3 16v3a2 2 0 0 0 2 2h3"/><path d="M16 21h3a2 2 0 0 0 2-2v-3"/></svg>';
+const SOUND_ON_SVG = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>';
+const SOUND_OFF_SVG = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></svg>';
+
+let liveSoundOn = false;
+
+function syncLiveSoundButton() {
+  const btn = document.getElementById('video-sound-btn');
+  if (!btn) return;
+  btn.classList.toggle('is-unmuted', liveSoundOn);
+  btn.classList.toggle('is-muted-pulse', !liveSoundOn);
+  btn.setAttribute('aria-pressed', String(liveSoundOn));
+  btn.setAttribute('title', liveSoundOn ? 'Mute live feed' : 'Unmute live feed audio');
+  btn.innerHTML = liveSoundOn
+    ? `${SOUND_ON_SVG}<span>Sound On</span>`
+    : `${SOUND_OFF_SVG}<span>Tap for Sound</span>`;
+}
+
+function setLiveSound(unmute) {
+  liveSoundOn = Boolean(unmute);
+  const stage = document.getElementById('video-stage');
+  const vid = stage?.querySelector('video');
+  const iframe = stage?.querySelector('iframe');
+  if (vid) {
+    vid.muted = !liveSoundOn;
+    if (liveSoundOn) {
+      vid.volume = 1;
+      vid.play?.().catch(() => {});
+    }
+  } else if (iframe?.contentWindow) {
+    const src = String(iframe.src || '');
+    if (/youtube\.com|youtube-nocookie\.com/i.test(src)) {
+      iframe.contentWindow.postMessage(JSON.stringify({ event: 'command', func: liveSoundOn ? 'unMute' : 'mute', args: [] }), '*');
+      if (liveSoundOn) {
+        iframe.contentWindow.postMessage(JSON.stringify({ event: 'command', func: 'setVolume', args: [100] }), '*');
+        iframe.contentWindow.postMessage(JSON.stringify({ event: 'command', func: 'playVideo', args: [] }), '*');
+      }
+    } else if (/player\.vimeo\.com/i.test(src)) {
+      iframe.contentWindow.postMessage(JSON.stringify({ method: 'setVolume', value: liveSoundOn ? 1 : 0 }), '*');
+      iframe.contentWindow.postMessage(JSON.stringify({ method: 'setMuted', value: !liveSoundOn }), '*');
+      if (liveSoundOn) {
+        iframe.contentWindow.postMessage(JSON.stringify({ method: 'play' }), '*');
+      }
+    }
+  }
+  syncLiveSoundButton();
+}
 
 function syncLiveFullPageButtons() {
   const shell = document.querySelector('.video-shell');
@@ -349,6 +397,14 @@ function ensureLiveVideoControls() {
   actions.className = 'video-top-actions';
   viewerPill.before(actions);
   actions.appendChild(viewerPill);
+
+  const soundBtn = document.createElement('button');
+  soundBtn.id = 'video-sound-btn';
+  soundBtn.type = 'button';
+  soundBtn.className = 'video-ctrl-btn video-sound-btn is-muted-pulse';
+  soundBtn.addEventListener('click', () => setLiveSound(!liveSoundOn));
+  actions.appendChild(soundBtn);
+  syncLiveSoundButton();
 
   const fpBtn = document.createElement('button');
   fpBtn.id = 'video-fullpage-btn';

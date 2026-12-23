@@ -65,7 +65,8 @@ export function resolveVideoEmbed(sourceType, rawUrl, { autoplay = true, muted =
       playsinline: '1',
       rel: '0',
       modestbranding: '1',
-      enablejsapi: '1'
+      enablejsapi: '1',
+      origin: window.location.origin
     });
     return {
       kind: 'iframe',
