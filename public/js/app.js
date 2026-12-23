@@ -261,11 +261,11 @@ function renderLiveFeed() {
     const stage = document.getElementById('video-stage');
     const embed = resolveVideoEmbed(ls.sourceType, activeUrl, { autoplay: true, muted: true });
     if (embed.kind === 'video') {
-      stage.innerHTML = `<video src="${escapeHtml(embed.src)}" controls playsinline autoplay muted loop></video>`;
+      stage.innerHTML = `<video src="${escapeHtml(embed.src)}" width="100%" height="100%" controls playsinline autoplay muted loop></video>`;
       const vidEl = stage.querySelector('video');
       vidEl?.play?.().catch(() => {});
     } else if (embed.kind === 'iframe') {
-      stage.innerHTML = `<iframe src="${escapeHtml(embed.src)}" title="${escapeHtml(ls.streamTitle)}" allow="autoplay; accelerometer; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share; fullscreen" allowfullscreen></iframe>`;
+      stage.innerHTML = `<iframe src="${escapeHtml(embed.src)}" width="100%" height="100%" title="${escapeHtml(ls.streamTitle)}" allow="autoplay; accelerometer; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share; fullscreen" allowfullscreen></iframe>`;
     } else {
       stage.innerHTML = `
         <div class="video-standby">
@@ -700,9 +700,9 @@ function openExecModal(ex, autoplayVideo = false) {
   const hasVideo = Boolean(ex.videoUrl && ex.videoActive !== false);
   const embed = hasVideo ? resolveVideoEmbed('', ex.videoUrl, { autoplay: autoplayVideo, muted: false }) : { kind: 'standby' };
   const videoHtml = embed.kind === 'video'
-    ? `<div class="exec-dialog-video exec-video-wrap"><button type="button" class="video-ctrl-btn exec-video-expand-btn" data-exec-fullpage aria-pressed="false" title="Expand video to full page">${EXPAND_SVG}<span>Full Page</span></button><video src="${escapeHtml(embed.src)}" controls playsinline ${autoplayVideo ? 'autoplay' : ''}></video></div>`
+    ? `<div class="exec-dialog-video exec-video-wrap"><button type="button" class="video-ctrl-btn exec-video-expand-btn" data-exec-fullpage aria-pressed="false" title="Expand video to full page">${EXPAND_SVG}<span>Full Page</span></button><video src="${escapeHtml(embed.src)}" width="100%" height="100%" controls playsinline ${autoplayVideo ? 'autoplay' : ''}></video></div>`
     : embed.kind === 'iframe'
-    ? `<div class="exec-dialog-video exec-video-wrap"><button type="button" class="video-ctrl-btn exec-video-expand-btn" data-exec-fullpage aria-pressed="false" title="Expand video to full page">${EXPAND_SVG}<span>Full Page</span></button><iframe src="${escapeHtml(embed.src)}" title="${escapeHtml(ex.name)} Video Message" allow="autoplay; accelerometer; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share; fullscreen" allowfullscreen></iframe></div>`
+    ? `<div class="exec-dialog-video exec-video-wrap"><button type="button" class="video-ctrl-btn exec-video-expand-btn" data-exec-fullpage aria-pressed="false" title="Expand video to full page">${EXPAND_SVG}<span>Full Page</span></button><iframe src="${escapeHtml(embed.src)}" width="100%" height="100%" title="${escapeHtml(ex.name)} Video Message" allow="autoplay; accelerometer; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share; fullscreen" allowfullscreen></iframe></div>`
     : '';
 
   // Pause carousel rotation while modal is open
