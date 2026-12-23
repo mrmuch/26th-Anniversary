@@ -44,8 +44,9 @@ export function formatTimeAgo(iso) {
 
 /**
  * Parse video URL into safe embed configuration (YouTube, Vimeo, Facebook, MP4, generic iframe)
+ * Note: browsers require muted autoplay for hands-free start on page load.
  */
-export function resolveVideoEmbed(sourceType, rawUrl) {
+export function resolveVideoEmbed(sourceType, rawUrl, { autoplay = true, muted = true } = {}) {
   const url = String(rawUrl || '').trim();
   if (!url) return { kind: 'standby' };
 
@@ -58,18 +59,34 @@ export function resolveVideoEmbed(sourceType, rawUrl) {
     /(?:youtube\.com\/(?:watch\?v=|embed\/|live\/|shorts\/)|youtu\.be\/)([A-Za-z0-9_-]{11})/i
   );
   if (ytMatch) {
+    const params = new URLSearchParams({
+      autoplay: autoplay ? '1' : '0',
+      mute: muted ? '1' : '0',
+      playsinline: '1',
+      rel: '0',
+      modestbranding: '1',
+      enablejsapi: '1'
+    });
     return {
       kind: 'iframe',
-      src: `https://www.youtube.com/embed/${ytMatch[1]}?autoplay=0&rel=0&modestbranding=1`
+      src: `https://www.youtube.com/embed/${ytMatch[1]}?${params.toString()}`
     };
   }
 
   // Vimeo
   const vmMatch = url.match(/vimeo\.com\/(?:video\/|event\/)?(\d+)/i);
   if (vmMatch) {
+    const params = new URLSearchParams({
+      autoplay: autoplay ? '1' : '0',
+      muted: muted ? '1' : '0',
+      playsinline: '1',
+      title: '0',
+      byline: '0',
+      portrait: '0'
+    });
     return {
       kind: 'iframe',
-      src: `https://player.vimeo.com/video/${vmMatch[1]}?title=0&byline=0&portrait=0`
+      src: `https://player.vimeo.com/video/${vmMatch[1]}?${params.toString()}`
     };
   }
 
@@ -77,7 +94,7 @@ export function resolveVideoEmbed(sourceType, rawUrl) {
   if (/facebook\.com|fb\.watch/i.test(url)) {
     return {
       kind: 'iframe',
-      src: `https://www.facebook.com/plugins/video.php?href=${encodeURIComponent(url)}&show_text=false&autoplay=false`
+      src: `https://www.facebook.com/plugins/video.php?href=${encodeURIComponent(url)}&show_text=false&autoplay=${autoplay ? 'true' : 'false'}&mute=${muted ? '1' : '0'}`
     };
   }
 

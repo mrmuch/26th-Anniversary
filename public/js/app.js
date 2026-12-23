@@ -257,11 +257,13 @@ function renderLiveFeed() {
   if (streamKey !== lastStreamKey) {
     lastStreamKey = streamKey;
     const stage = document.getElementById('video-stage');
-    const embed = resolveVideoEmbed(ls.sourceType, activeUrl);
+    const embed = resolveVideoEmbed(ls.sourceType, activeUrl, { autoplay: true, muted: true });
     if (embed.kind === 'video') {
-      stage.innerHTML = `<video src="${escapeHtml(embed.src)}" controls playsinline autoplay muted></video>`;
+      stage.innerHTML = `<video src="${escapeHtml(embed.src)}" controls playsinline autoplay muted loop></video>`;
+      const vidEl = stage.querySelector('video');
+      vidEl?.play?.().catch(() => {});
     } else if (embed.kind === 'iframe') {
-      stage.innerHTML = `<iframe src="${escapeHtml(embed.src)}" title="${escapeHtml(ls.streamTitle)}" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" allowfullscreen></iframe>`;
+      stage.innerHTML = `<iframe src="${escapeHtml(embed.src)}" title="${escapeHtml(ls.streamTitle)}" allow="autoplay; accelerometer; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share; fullscreen" allowfullscreen></iframe>`;
     } else {
       stage.innerHTML = `
         <div class="video-standby">
@@ -591,11 +593,11 @@ function renderExecutives() {
 
 function openExecModal(ex, autoplayVideo = false) {
   const hasVideo = Boolean(ex.videoUrl && ex.videoActive !== false);
-  const embed = hasVideo ? resolveVideoEmbed('', ex.videoUrl) : { kind: 'standby' };
+  const embed = hasVideo ? resolveVideoEmbed('', ex.videoUrl, { autoplay: autoplayVideo, muted: false }) : { kind: 'standby' };
   const videoHtml = embed.kind === 'video'
     ? `<div class="exec-dialog-video"><video src="${escapeHtml(embed.src)}" controls playsinline ${autoplayVideo ? 'autoplay' : ''}></video></div>`
     : embed.kind === 'iframe'
-    ? `<div class="exec-dialog-video"><iframe src="${escapeHtml(embed.src)}" title="${escapeHtml(ex.name)} Video Message" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" allowfullscreen></iframe></div>`
+    ? `<div class="exec-dialog-video"><iframe src="${escapeHtml(embed.src)}" title="${escapeHtml(ex.name)} Video Message" allow="autoplay; accelerometer; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share; fullscreen" allowfullscreen></iframe></div>`
     : '';
 
   // Pause carousel rotation while modal is open
@@ -619,6 +621,9 @@ function openExecModal(ex, autoplayVideo = false) {
     </div>
   `;
   document.getElementById('exec-dialog').showModal();
+  if (autoplayVideo) {
+    document.querySelector('#exec-dialog-body video')?.play?.().catch(() => {});
+  }
 }
 
 // Clear embedded video/audio cleanly whenever modal closes
