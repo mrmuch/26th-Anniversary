@@ -458,6 +458,29 @@ document.addEventListener('keydown', (e) => {
 
 let rundownFilter = 'upcoming';
 
+function setRundownActiveTab(toolbar, filterKey, { scroll = false } = {}) {
+  rundownFilter = filterKey;
+  toolbar.querySelectorAll('[data-rd-filter]').forEach((btn) => {
+    const active = btn.dataset.rdFilter === filterKey;
+    btn.classList.toggle('is-active', active);
+    btn.setAttribute('aria-selected', String(active));
+    btn.setAttribute('tabindex', active ? '0' : '-1');
+    if (active && scroll) {
+      btn.scrollIntoView({ block: 'nearest', inline: 'nearest', container: 'nearest' });
+    }
+  });
+}
+
+function scrollRundownToLive(upNextEl) {
+  const liveEl = upNextEl.querySelector('.upnext-item.is-live');
+  if (!liveEl) return;
+  const targetTop = liveEl.offsetTop - Math.max(12, (upNextEl.clientHeight - liveEl.offsetHeight) / 2);
+  upNextEl.scrollTo({
+    top: Math.max(0, targetTop),
+    behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'
+  });
+}
+
 function renderOnStageRundown() {
   const upNextEl = document.getElementById('upnext-list');
   if (!upNextEl) return;
@@ -467,7 +490,7 @@ function renderOnStageRundown() {
   const liveItem = all.find((it) => it.status === 'live');
   const pct = all.length ? Math.round(((doneCount + (liveItem ? 0.5 : 0)) / all.length) * 100) : 0;
 
-  // Inject compact progress bar + filter toolbar dynamically once inside .live-side-card
+  // Inject compact progress bar + single-row filter tabs dynamically once inside .live-side-card
   if (sideCard && !sideCard.querySelector('#rundown-toolbar')) {
     const toolbar = document.createElement('div');
     toolbar.id = 'rundown-toolbar';
@@ -477,12 +500,14 @@ function renderOnStageRundown() {
         <span id="rundown-progress-text">Live Program</span>
         <span id="rundown-progress-pct">0%</span>
       </div>
-      <div class="rundown-progress-track"><div id="rundown-progress-fill" class="rundown-progress-fill" style="inline-size:0%"></div></div>
-      <div class="rundown-filters" role="tablist" aria-label="Filter stage rundown">
-        <button type="button" class="rundown-chip is-active" data-rd-filter="upcoming">Live &amp; Next</button>
-        <button type="button" class="rundown-chip" data-rd-filter="awards">Awards</button>
-        <button type="button" class="rundown-chip" data-rd-filter="all">All (${all.length})</button>
-        <button type="button" class="rundown-jump" id="rundown-jump-live" title="Scroll to current live session">● Live</button>
+      <div id="rundown-progress-track" class="rundown-progress-track" role="progressbar" aria-label="Program completion" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div id="rundown-progress-fill" class="rundown-progress-fill" style="inline-size:0%"></div></div>
+      <div class="rundown-controls">
+        <div class="rundown-filters" role="tablist" aria-label="Filter stage rundown">
+          <button type="button" class="rundown-chip is-active" role="tab" aria-selected="true" tabindex="0" data-rd-filter="upcoming">Live &amp; Next</button>
+          <button type="button" class="rundown-chip" role="tab" aria-selected="false" tabindex="-1" data-rd-filter="awards">Awards</button>
+          <button type="button" class="rundown-chip" role="tab" aria-selected="false" tabindex="-1" data-rd-filter="all">All (${all.length})</button>
+        </div>
+        <button type="button" class="rundown-jump" id="rundown-jump-live" title="Scroll to current live session" aria-label="Jump to current live session"><span class="rundown-jump-dot" aria-hidden="true"></span><span>Live</span></button>
       </div>
     `;
     upNextEl.parentNode.insertBefore(toolbar, upNextEl);
@@ -490,26 +515,55 @@ function renderOnStageRundown() {
     toolbar.addEventListener('click', (e) => {
       const fBtn = e.target.closest('[data-rd-filter]');
       if (fBtn) {
-        rundownFilter = fBtn.dataset.rdFilter;
-        toolbar.querySelectorAll('[data-rd-filter]').forEach((b) => b.classList.toggle('is-active', b === fBtn));
+        const changed = rundownFilter !== fBtn.dataset.rdFilter;
+        setRundownActiveTab(toolbar, fBtn.dataset.rdFilter, { scroll: true });
         renderOnStageRundown();
+        if (changed) upNextEl.scrollTop = 0;
         return;
       }
       if (e.target.closest('#rundown-jump-live')) {
-        const liveEl = upNextEl.querySelector('.upnext-item.is-live');
-        if (liveEl) liveEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        if (!upNextEl.querySelector('.upnext-item.is-live')) {
+          setRundownActiveTab(toolbar, 'upcoming', { scroll: true });
+          renderOnStageRundown();
+        }
+        scrollRundownToLive(upNextEl);
       }
+    });
+
+    const tablist = toolbar.querySelector('[role="tablist"]');
+    tablist?.addEventListener('keydown', (e) => {
+      const tabs = Array.from(tablist.querySelectorAll('[role="tab"]'));
+      const idx = tabs.indexOf(document.activeElement);
+      if (idx === -1) return;
+      let nextIdx = -1;
+      if (e.key === 'ArrowRight') nextIdx = (idx + 1) % tabs.length;
+      else if (e.key === 'ArrowLeft') nextIdx = (idx - 1 + tabs.length) % tabs.length;
+      else if (e.key === 'Home') nextIdx = 0;
+      else if (e.key === 'End') nextIdx = tabs.length - 1;
+      if (nextIdx === -1) return;
+      e.preventDefault();
+      const target = tabs[nextIdx];
+      target.focus();
+      const changed = rundownFilter !== target.dataset.rdFilter;
+      setRundownActiveTab(toolbar, target.dataset.rdFilter, { scroll: true });
+      renderOnStageRundown();
+      if (changed) upNextEl.scrollTop = 0;
     });
   }
 
   // Update toolbar metrics
   const pText = document.getElementById('rundown-progress-text');
   const pPct = document.getElementById('rundown-progress-pct');
+  const pTrack = document.getElementById('rundown-progress-track');
   const pFill = document.getElementById('rundown-progress-fill');
   const allChip = document.querySelector('[data-rd-filter="all"]');
   if (pText) pText.textContent = all.length ? `${doneCount} of ${all.length} completed${liveItem ? ' • 1 Live Now' : ''}` : 'No items scheduled';
   if (pPct) pPct.textContent = `${pct}%`;
-  if (pFill) pFill.style.inlineSize = `${pct}%`;
+  if (pTrack) pTrack.setAttribute('aria-valuenow', String(pct));
+  if (pFill) {
+    pFill.style.inlineSize = `${pct}%`;
+    pFill.classList.toggle('has-progress', pct > 0);
+  }
   if (allChip) allChip.textContent = `All (${all.length})`;
 
   const jumpBtn = document.getElementById('rundown-jump-live');
@@ -527,10 +581,13 @@ function renderOnStageRundown() {
   }
 
   upNextEl.innerHTML = filtered
-    .map(
-      (it) => `
-    <div class="upnext-item ${it.status === 'live' ? 'is-live' : it.status === 'done' ? 'is-done' : ''}">
-      <span class="upnext-node" aria-hidden="true">${it.status === 'live' ? '<span class="upnext-live-ping"></span>' : it.status === 'done' ? '✓' : it.sn}</span>
+    .map((it) => {
+      const presenter = String(it.presenter || '').trim();
+      const team = String(it.team || '').trim();
+      const showTeam = Boolean(team && team.toLowerCase() !== presenter.toLowerCase());
+      return `
+    <article class="upnext-item ${it.status === 'live' ? 'is-live' : it.status === 'done' ? 'is-done' : ''}" data-sn="${escapeHtml(String(it.sn ?? ''))}">
+      <span class="upnext-node" aria-hidden="true">${it.status === 'live' ? '<span class="upnext-live-ping"></span>' : it.status === 'done' ? '✓' : escapeHtml(String(it.sn ?? ''))}</span>
       <div class="upnext-content">
         <div class="upnext-meta">
           <span class="upnext-time">🕒 ${escapeHtml(it.time)}</span>
@@ -541,14 +598,15 @@ function renderOnStageRundown() {
             : `<span class="upnext-dur">${it.duration ? `${it.duration} min` : 'Up Next'}</span>`}
         </div>
         <strong>${escapeHtml(it.title)}</strong>
+        ${(presenter || showTeam) ? `
         <div class="upnext-footer-row">
-          ${it.presenter ? `<span class="upnext-presenter">🎤 ${escapeHtml(it.presenter)}</span>` : ''}
-          ${it.team ? `<span class="upnext-team">${escapeHtml(it.team)}</span>` : ''}
-        </div>
+          ${presenter ? `<span class="upnext-presenter">🎤 ${escapeHtml(presenter)}</span>` : ''}
+          ${showTeam ? `<span class="upnext-team">${escapeHtml(team)}</span>` : ''}
+        </div>` : ''}
       </div>
-    </div>
-  `
-    )
+    </article>
+  `;
+    })
     .join('');
 }
 
