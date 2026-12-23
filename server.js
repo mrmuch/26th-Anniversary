@@ -15,6 +15,7 @@
 const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
+const os = require('node:os');
 const crypto = require('node:crypto');
 const { execFile } = require('node:child_process');
 
@@ -24,7 +25,7 @@ const ROOT = __dirname;
 const PUBLIC_DIR = path.join(ROOT, 'public');
 const STORAGE_ROOT = process.env.STORAGE_DIR
   ? path.resolve(process.env.STORAGE_DIR)
-  : (IS_VERCEL ? '/tmp/subisu-anniversary' : ROOT);
+  : (IS_VERCEL ? path.join(os.tmpdir(), 'subisu-anniversary') : ROOT);
 const DATA_DIR = process.env.DATA_DIR ? path.resolve(process.env.DATA_DIR) : path.join(STORAGE_ROOT, 'data');
 const UPLOADS_DIR = process.env.UPLOADS_DIR ? path.resolve(process.env.UPLOADS_DIR) : path.join(STORAGE_ROOT, 'uploads');
 const STORE_PATH = path.join(DATA_DIR, 'store.json');
@@ -39,14 +40,28 @@ const UPLOAD_FOLDERS = {
   general: 'general'
 };
 
-fs.mkdirSync(DATA_DIR, { recursive: true });
-fs.mkdirSync(UPLOADS_DIR, { recursive: true });
-for (const sub of Object.values(UPLOAD_FOLDERS)) {
-  fs.mkdirSync(path.join(UPLOADS_DIR, sub), { recursive: true });
+function safeEnsureDir(dirPath) {
+  try {
+    fs.mkdirSync(dirPath, { recursive: true });
+    return true;
+  } catch (err) {
+    console.error('Could not create dir:', dirPath, err.message);
+    return false;
+  }
 }
 
-if (!fs.existsSync(STORE_PATH)) {
-  if (fs.existsSync(SEED_TEMPLATE_PATH)) {
+safeEnsureDir(DATA_DIR);
+safeEnsureDir(UPLOADS_DIR);
+for (const sub of Object.values(UPLOAD_FOLDERS)) {
+  safeEnsureDir(path.join(UPLOADS_DIR, sub));
+}
+
+let store;
+let initError = null;
+try {
+  if (fs.existsSync(STORE_PATH)) {
+    store = JSON.parse(fs.readFileSync(STORE_PATH, 'utf-8'));
+  } else if (fs.existsSync(SEED_TEMPLATE_PATH)) {
     const template = JSON.parse(fs.readFileSync(SEED_TEMPLATE_PATH, 'utf-8'));
     const initialPass = process.env.SUBISU_ADMIN_PASSWORD || 'Subisu@26';
     template.admin = {
@@ -54,15 +69,29 @@ if (!fs.existsSync(STORE_PATH)) {
       passwordHash: hashPassword(initialPass),
       sessions: {}
     };
-    fs.writeFileSync(STORE_PATH, JSON.stringify(template, null, 2), 'utf-8');
-    console.log(`Initialized ${STORE_PATH} from seed-template.json`);
+    try {
+      fs.writeFileSync(STORE_PATH, JSON.stringify(template, null, 2), 'utf-8');
+      console.log(`Initialized ${STORE_PATH} from seed-template.json`);
+    } catch (writeErr) {
+      console.error('Warning: running in-memory (cannot write store):', writeErr.message);
+    }
+    store = template;
   } else {
-    console.error('data/store.json not found. Run: python seed_from_excel.py');
-    process.exit(1);
+    throw new Error('Neither store.json nor seed-template.json found.');
   }
+} catch (err) {
+  initError = err.message;
+  console.error('Store initialization error:', err);
+  store = {
+    meta: { appName: 'Subisu 26th Anniversary Celebration', organization: 'Subisu Limited', eventStatus: 'upcoming', tributeBanner: { active: false } },
+    sections: {},
+    liveStream: { active: true, isLive: false },
+    stageSpotlight: { active: false, type: 'idle' },
+    reactions: { clap: 0, heart: 0, trophy: 0, sparkle: 0, party: 0 },
+    executives: [], awardCategories: [], serviceGroups: [], serviceAwardees: [], itinerary: [], wishes: [], feedback: [],
+    admin: { username: 'admin', passwordHash: hashPassword(process.env.SUBISU_ADMIN_PASSWORD || 'Subisu@26'), sessions: {} }
+  };
 }
-
-let store = JSON.parse(fs.readFileSync(STORE_PATH, 'utf-8'));
 
 // Ensure all expected keys exist
 store.admin = store.admin || { username: 'admin', passwordHash: '', sessions: {} };
@@ -512,7 +541,7 @@ function allowPublicAction(key, minMs = 250) {
   return true;
 }
 
-const server = http.createServer(async (req, res) => {
+const handleRequest = async (req, res) => {
   try {
     const parsedUrl = new URL(req.url || '/', `http://${req.headers.host || 'localhost'}`);
     const pathname = decodeURIComponent(parsedUrl.pathname);
@@ -521,6 +550,24 @@ const server = http.createServer(async (req, res) => {
     // Basic security headers
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+
+    // Health check endpoint (useful for Render, Railway & Vercel diagnostics)
+    if (pathname === '/api/health' && method === 'GET') {
+      sendJson(res, 200, {
+        ok: true,
+        isVercel: IS_VERCEL,
+        initError,
+        storeExists: fs.existsSync(STORE_PATH),
+        seedExists: fs.existsSync(SEED_TEMPLATE_PATH),
+        counts: {
+          awards: store.awardCategories.length,
+          serviceAwardees: store.serviceAwardees.length,
+          itinerary: store.itinerary.length,
+          executives: store.executives.length
+        }
+      });
+      return;
+    }
 
     // ==================== SSE STREAM ====================
     if (pathname === '/api/events' && method === 'GET') {
@@ -1470,7 +1517,9 @@ const server = http.createServer(async (req, res) => {
     console.error('Server error:', err);
     sendJson(res, 500, { error: err.message || 'Internal Server Error' });
   }
-});
+};
+
+const server = http.createServer(handleRequest);
 
 if (!IS_VERCEL && require.main === module) {
   server.listen(PORT, '0.0.0.0', () => {
@@ -1484,4 +1533,5 @@ if (!IS_VERCEL && require.main === module) {
   });
 }
 
-module.exports = (req, res) => server.emit('request', req, res);
+module.exports = handleRequest;
+module.exports.default = handleRequest;

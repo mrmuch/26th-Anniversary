@@ -1,15 +1,15 @@
 {
   "version": 2,
+  "outputDirectory": "public",
   "functions": {
     "api/index.js": {
-      "includeFiles": "{data/seed-template.json,public/**}"
+      "includeFiles": "data/seed-template.json"
     }
   },
   "rewrites": [
     { "source": "/api/(.*)", "destination": "/api/index.js" },
     { "source": "/uploads/(.*)", "destination": "/api/index.js" },
     { "source": "/admin", "destination": "/admin.html" },
-    { "source": "/stage", "destination": "/stage.html" },
-    { "source": "/", "destination": "/index.html" }
+    { "source": "/stage", "destination": "/stage.html" }
   ]
 }
