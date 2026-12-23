@@ -544,7 +544,8 @@ function allowPublicAction(key, minMs = 250) {
 const handleRequest = async (req, res) => {
   try {
     const parsedUrl = new URL(req.url || '/', `http://${req.headers.host || 'localhost'}`);
-    const pathname = decodeURIComponent(parsedUrl.pathname);
+    const rewritePath = parsedUrl.searchParams.get('__path');
+    const pathname = decodeURIComponent(rewritePath ? rewritePath.split('?')[0] : parsedUrl.pathname);
     const method = req.method || 'GET';
 
     // Basic security headers
