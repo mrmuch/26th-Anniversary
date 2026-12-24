@@ -218,7 +218,6 @@ export function renderCongratsFrameHtml({
       <div class="frame-hero-stage">
         ${buildLaurelWingSvg('left', uid)}
         <div class="frame-avatar-ring">
-          <span class="frame-crown" aria-hidden="true">★</span>
           <div class="frame-avatar-inner ${hasPhoto ? 'has-photo' : ''}">
             ${imgHtml}
           </div>
@@ -323,23 +322,6 @@ function drawCanvasLaurel(ctx, cx, cy, radius, side, colorTop, colorBot, leafSca
       ctx.restore();
     }
   }
-  ctx.restore();
-}
-
-function drawCanvasStar(ctx, cx, cy, outerR, innerR, fill) {
-  ctx.save();
-  ctx.fillStyle = fill;
-  ctx.beginPath();
-  for (let i = 0; i < 10; i++) {
-    const r = i % 2 === 0 ? outerR : innerR;
-    const a = -Math.PI / 2 + (i * Math.PI) / 5;
-    const x = cx + Math.cos(a) * r;
-    const y = cy + Math.sin(a) * r;
-    if (i === 0) ctx.moveTo(x, y);
-    else ctx.lineTo(x, y);
-  }
-  ctx.closePath();
-  ctx.fill();
   ctx.restore();
 }
 
@@ -529,17 +511,6 @@ export async function downloadCongratsPoster({
     ctx.textBaseline = 'alphabetic';
   }
   ctx.restore();
-
-  // Top center star medallion
-  const medY = cy - r - 8;
-  ctx.fillStyle = theme.medallionBg;
-  ctx.strokeStyle = goldGrad;
-  ctx.lineWidth = 7;
-  ctx.beginPath();
-  ctx.arc(cx, medY, 46, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.stroke();
-  drawCanvasStar(ctx, cx, medY + 1, 24, 10, theme.ribbonLight);
 
   // Folded Swallowtail Gold Ribbon Banner
   const ribbon = ribbonText || theme.ribbonText;

@@ -2357,34 +2357,6 @@ body.has-video-fullpage {
     0 14px 28px rgba(0, 0, 0, 0.4);
 }
 
-.frame-crown {
-  position: absolute;
-  inset-block-start: -0.95rem;
-  inset-inline-start: 50%;
-  transform: translateX(-50%);
-  inline-size: 2.2rem;
-  block-size: 2.2rem;
-  border-radius: 50%;
-  background: var(--cf-medallion);
-  color: #fce28b;
-  display: grid;
-  place-items: center;
-  font-size: 1.05rem;
-  line-height: 1;
-  border: 3px solid #f4cf6f;
-  box-shadow:
-    0 0 0 2px rgba(90, 5, 9, 0.65),
-    0 5px 14px rgba(0, 0, 0, 0.45);
-  z-index: 3;
-}
-
-.congrats-frame.is-compact .frame-crown {
-  inline-size: 1.75rem;
-  block-size: 1.75rem;
-  font-size: 0.85rem;
-  inset-block-start: -0.72rem;
-}
-
 .frame-avatar-inner {
   inline-size: 8.6rem;
   block-size: 8.6rem;
