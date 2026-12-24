@@ -2116,62 +2116,123 @@ body.has-video-fullpage {
   color: var(--subisu-navy-800);
 }
 
-/* Luxury Gala Congratulatory Picture Frames (Winner & Service Awardees) */
+/* Signature Crimson & Gold Gala Congratulatory Poster Frames (Winner & Service Awardees) */
 .congrats-frame {
+  --cf-bg-mid: #a5141a;
+  --cf-bg-top: #7b090e;
+  --cf-bg-bot: #4f0407;
+  --cf-glow: rgba(255, 206, 108, 0.36);
+  --cf-medallion: #8b0c12;
+  --cf-ribbon-a: #fbe59e;
+  --cf-ribbon-b: #e2b74c;
+  --cf-ribbon-c: #b8831f;
+  --cf-ribbon-back: #8a5e10;
+  --cf-ribbon-ink: #381604;
+  --cf-sub: #fceec4;
+  --cf-cat: #fae092;
+  --cf-pill-bg: rgba(58, 4, 8, 0.56);
+  --cf-pill-border: #e5bd58;
+  --cf-pill-ink: #fff5d6;
+
   position: relative;
   display: flex;
   flex-direction: column;
   align-items: center;
-  padding: 1.45rem 1.25rem 1.35rem;
-  border-radius: 1.25rem;
+  padding: 1.55rem 1.4rem 1.55rem;
+  border-radius: 0.9rem;
   text-align: center;
   color: #ffffff;
   overflow: hidden;
   background:
-    radial-gradient(ellipse 85% 60% at 50% 34%, rgba(26, 102, 201, 0.68), transparent 68%),
-    linear-gradient(160deg, #00152e 0%, #002752 45%, #0c4da2 82%, #001733 100%);
-  border: 2.5px solid var(--gold-400);
+    radial-gradient(ellipse 78% 58% at 50% 38%, var(--cf-bg-mid) 0%, var(--cf-bg-top) 56%, var(--cf-bg-bot) 100%);
   box-shadow:
-    inset 0 0 0 4px rgba(255, 255, 255, 0.08),
-    inset 0 0 38px rgba(159, 205, 255, 0.12),
-    0 18px 38px rgba(0, 22, 48, 0.28);
+    inset 0 0 42px rgba(0, 0, 0, 0.34),
+    0 20px 42px rgba(58, 4, 8, 0.36);
+}
+
+.congrats-frame.frame-classic-blue {
+  --cf-bg-mid: #0c4da2;
+  --cf-bg-top: #002752;
+  --cf-bg-bot: #00142a;
+  --cf-glow: rgba(159, 205, 255, 0.32);
+  --cf-medallion: #002752;
+  --cf-ribbon-ink: #001a36;
+  --cf-sub: #dcebff;
+  --cf-pill-bg: rgba(0, 22, 48, 0.58);
 }
 
 .congrats-frame.frame-silver-jubilee {
-  background:
-    radial-gradient(ellipse 85% 60% at 50% 34%, rgba(159, 205, 255, 0.35), transparent 68%),
-    linear-gradient(160deg, #001630, #0d3f7d 52%, #1958a6 82%, #00152d);
-  border-color: #dcebff;
+  --cf-bg-mid: #174e8a;
+  --cf-bg-top: #0a2540;
+  --cf-bg-bot: #041428;
+  --cf-glow: rgba(205, 227, 255, 0.32);
+  --cf-medallion: #0c3566;
+  --cf-ribbon-a: #ffffff;
+  --cf-ribbon-b: #d4e6ff;
+  --cf-ribbon-c: #8cb8ee;
+  --cf-ribbon-back: #5d8cc4;
+  --cf-ribbon-ink: #001b3b;
+  --cf-sub: #e2eeff;
+  --cf-cat: #d8ebff;
+  --cf-pill-bg: rgba(4, 20, 40, 0.55);
+  --cf-pill-border: #bdd9ff;
+  --cf-pill-ink: #ffffff;
 }
 
 .congrats-frame.frame-trophy-gold {
-  background:
-    radial-gradient(ellipse 85% 58% at 50% 32%, rgba(243, 201, 105, 0.34), transparent 65%),
-    radial-gradient(ellipse 90% 60% at 50% 50%, rgba(12, 77, 162, 0.55), transparent 72%),
-    linear-gradient(165deg, #001228 0%, #042958 48%, #4b380b 88%, #00142a 100%);
-  border-color: #ffe394;
-  box-shadow:
-    inset 0 0 0 4px rgba(243, 201, 105, 0.24),
-    inset 0 0 42px rgba(243, 201, 105, 0.15),
-    0 20px 42px rgba(0, 22, 48, 0.34),
-    0 0 28px rgba(212, 175, 55, 0.2);
+  --cf-bg-mid: #533609;
+  --cf-bg-top: #221403;
+  --cf-bg-bot: #120901;
+  --cf-glow: rgba(255, 214, 112, 0.38);
+  --cf-medallion: #3d2605;
+  --cf-ribbon-ink: #2b1702;
+  --cf-sub: #ffefc2;
+  --cf-cat: #ffe699;
+  --cf-pill-bg: rgba(24, 14, 2, 0.62);
 }
 
 .congrats-frame.is-compact {
-  padding: 1.1rem 0.9rem 1rem;
+  padding: 1.25rem 1.05rem 1.2rem;
+}
+
+/* Golden diagonal starburst rays radiating behind portrait */
+.frame-starburst {
+  position: absolute;
+  inset: -12% -22% 20%;
+  background:
+    radial-gradient(circle at 50% 52%, var(--cf-glow) 0%, transparent 48%),
+    repeating-conic-gradient(
+      from 6deg at 50% 52%,
+      rgba(255, 224, 130, 0.22) 0deg 4deg,
+      transparent 4deg 20deg
+    );
+  mask-image: radial-gradient(circle at 50% 52%, black 18%, transparent 70%);
+  -webkit-mask-image: radial-gradient(circle at 50% 52%, black 18%, transparent 70%);
+  opacity: 0.9;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.frame-ornate-border {
+  position: absolute;
+  inset: 0;
+  inline-size: 100%;
+  block-size: 100%;
+  pointer-events: none;
+  z-index: 1;
 }
 
 .frame-spotlight {
   position: absolute;
   inset: -30% -20%;
-  background: linear-gradient(115deg, transparent 38%, rgba(255, 244, 204, 0.12) 50%, transparent 62%);
+  background: linear-gradient(115deg, transparent 40%, rgba(255, 244, 204, 0.14) 50%, transparent 60%);
   pointer-events: none;
   z-index: 0;
 }
 
 @media (prefers-reduced-motion: no-preference) {
   .frame-spotlight {
-    animation: frame-sheen 6s ease-in-out infinite;
+    animation: frame-sheen 6.5s ease-in-out infinite;
   }
 }
 
@@ -2185,240 +2246,309 @@ body.has-video-fullpage {
   inline-size: 4px;
   block-size: 4px;
   border-radius: 50%;
-  background: var(--gold-300);
-  opacity: 0.55;
+  background: #ffea9f;
+  box-shadow: 0 0 8px 2px rgba(255, 224, 125, 0.65);
+  opacity: 0.72;
   pointer-events: none;
   z-index: 0;
 }
 
-.frame-sparkles span:nth-child(1) { inset-block-start: 16%; inset-inline-start: 12%; }
-.frame-sparkles span:nth-child(2) { inset-block-start: 22%; inset-inline-end: 14%; inline-size: 5px; block-size: 5px; background: #9fcdff; }
-.frame-sparkles span:nth-child(3) { inset-block-start: 46%; inset-inline-start: 8%; inline-size: 3px; block-size: 3px; }
-.frame-sparkles span:nth-child(4) { inset-block-start: 42%; inset-inline-end: 9%; inline-size: 3px; block-size: 3px; }
-.frame-sparkles span:nth-child(5) { inset-block-end: 20%; inset-inline-start: 14%; inline-size: 4px; block-size: 4px; background: #9fcdff; }
-.frame-sparkles span:nth-child(6) { inset-block-end: 18%; inset-inline-end: 12%; inline-size: 4px; block-size: 4px; }
-
-.frame-corner {
-  position: absolute;
-  inline-size: 20px;
-  block-size: 20px;
-  border: 2.5px solid var(--gold-300);
-  pointer-events: none;
-  z-index: 2;
-}
-
-.frame-silver-jubilee .frame-corner {
-  border-color: #d6e8ff;
-}
-
-.frame-tl { inset-block-start: 9px; inset-inline-start: 9px; border-inline-end: 0; border-block-end: 0; }
-.frame-tr { inset-block-start: 9px; inset-inline-end: 9px; border-inline-start: 0; border-block-end: 0; }
-.frame-bl { inset-block-end: 9px; inset-inline-start: 9px; border-inline-end: 0; border-block-start: 0; }
-.frame-br { inset-block-end: 9px; inset-inline-end: 9px; border-inline-start: 0; border-block-start: 0; }
+.frame-sparkles span:nth-child(1) { inset-block-start: 18%; inset-inline-start: 16%; }
+.frame-sparkles span:nth-child(2) { inset-block-start: 24%; inset-inline-end: 15%; inline-size: 5px; block-size: 5px; }
+.frame-sparkles span:nth-child(3) { inset-block-start: 40%; inset-inline-start: 10%; inline-size: 3px; block-size: 3px; }
+.frame-sparkles span:nth-child(4) { inset-block-start: 39%; inset-inline-end: 10%; inline-size: 3px; block-size: 3px; }
+.frame-sparkles span:nth-child(5) { inset-block-start: 56%; inset-inline-start: 15%; inline-size: 4px; block-size: 4px; }
+.frame-sparkles span:nth-child(6) { inset-block-start: 55%; inset-inline-end: 14%; inline-size: 4px; block-size: 4px; }
+.frame-sparkles span:nth-child(7) { inset-block-end: 20%; inset-inline-start: 14%; inline-size: 3px; block-size: 3px; }
+.frame-sparkles span:nth-child(8) { inset-block-end: 18%; inset-inline-end: 16%; inline-size: 3px; block-size: 3px; }
 
 .frame-top-crest {
   position: relative;
   z-index: 2;
-  display: flex;
+  display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 0.45rem;
-  inline-size: 100%;
-  margin-block-end: 1rem;
-}
-
-.frame-line {
-  flex: 1;
-  max-inline-size: 3rem;
-  block-size: 1px;
-  background: linear-gradient(90deg, transparent, rgba(243, 201, 105, 0.75), transparent);
+  gap: 0.5rem;
+  margin-block: 0.2rem 1.25rem;
 }
 
 .frame-brand {
-  font-size: 0.7rem;
+  font-size: 1.05rem;
   font-weight: 800;
-  letter-spacing: 0.18em;
-  color: var(--subisu-sky-300);
+  letter-spacing: 0.08em;
+  color: #ffffff;
+  text-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
 }
 
 .frame-year-pill {
-  font-size: 0.63rem;
-  font-weight: 700;
-  padding: 0.14rem 0.55rem;
+  font-size: 0.72rem;
+  font-weight: 600;
+  padding: 0.2rem 0.68rem;
   border-radius: var(--radius-pill);
-  background: rgba(255, 255, 255, 0.12);
-  border: 1px solid rgba(243, 201, 105, 0.45);
-  color: var(--gold-300);
+  background: var(--cf-pill-bg);
+  border: 1.2px solid var(--cf-pill-border);
+  color: var(--cf-pill-ink);
+  white-space: nowrap;
 }
 
-/* Centered Portrait + Twin Gold Laurel Wings */
+.congrats-frame.is-compact .frame-top-crest {
+  margin-block-end: 0.95rem;
+}
+
+.congrats-frame.is-compact .frame-brand {
+  font-size: 0.9rem;
+}
+
+.congrats-frame.is-compact .frame-year-pill {
+  font-size: 0.64rem;
+  padding: 0.14rem 0.55rem;
+}
+
+/* Centered Portrait + Lush Twin Gold Laurel Wreaths */
 .frame-hero-stage {
   position: relative;
   z-index: 2;
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 0.15rem;
+  gap: 0.05rem;
   inline-size: 100%;
 }
 
 .frame-laurel-wing {
-  inline-size: 2.35rem;
-  block-size: 5.5rem;
-  color: var(--gold-300);
-  opacity: 0.9;
+  inline-size: 3.1rem;
+  block-size: 7.4rem;
+  color: #f3c969;
   filter: drop-shadow(0 3px 8px rgba(0, 0, 0, 0.35));
   flex-shrink: 0;
 }
 
-.frame-silver-jubilee .frame-laurel-wing {
-  color: #cde3ff;
+.wing-left {
+  margin-inline-end: -0.45rem;
+}
+
+.wing-right {
+  margin-inline-start: -0.45rem;
 }
 
 .congrats-frame.is-compact .frame-laurel-wing {
-  inline-size: 1.7rem;
-  block-size: 4rem;
+  inline-size: 2.25rem;
+  block-size: 5.5rem;
 }
 
 .frame-avatar-ring {
   position: relative;
   display: grid;
   place-items: center;
-  padding: 6px;
+  padding: 7px;
   border-radius: 50%;
-  background: conic-gradient(from 0deg, #fff1bd, #d4af37, #9fcdff, #f3c969, #d4af37, #fff1bd);
+  background: conic-gradient(from 15deg, #fff2bf, #d4a135, #fbe49d, #9f6d14, #f5d16e, #d4a135, #fff2bf);
   box-shadow:
-    0 0 0 3px rgba(243, 201, 105, 0.25),
-    0 0 28px rgba(243, 201, 105, 0.32),
+    0 0 0 2px rgba(255, 232, 160, 0.45),
+    0 0 32px rgba(255, 206, 108, 0.42),
     0 14px 28px rgba(0, 0, 0, 0.42);
 }
 
 .frame-silver-jubilee .frame-avatar-ring {
   background: conic-gradient(from 0deg, #ffffff, #9fcdff, #4c91eb, #e8f3ff, #9fcdff, #ffffff);
   box-shadow:
-    0 0 0 3px rgba(159, 205, 255, 0.28),
+    0 0 0 2px rgba(205, 227, 255, 0.45),
+    0 0 28px rgba(159, 205, 255, 0.35),
     0 14px 28px rgba(0, 0, 0, 0.4);
 }
 
 .frame-crown {
   position: absolute;
-  inset-block-start: -0.75rem;
+  inset-block-start: -0.95rem;
   inset-inline-start: 50%;
   transform: translateX(-50%);
-  inline-size: 1.9rem;
-  block-size: 1.9rem;
+  inline-size: 2.2rem;
+  block-size: 2.2rem;
   border-radius: 50%;
-  background: linear-gradient(135deg, #fff1b8, var(--gold-400) 60%, #9e7818);
-  color: var(--subisu-navy-950);
+  background: var(--cf-medallion);
+  color: #fce28b;
   display: grid;
   place-items: center;
-  font-size: 0.95rem;
-  font-weight: 900;
-  border: 2.5px solid var(--subisu-navy-900);
-  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.38);
+  font-size: 1.05rem;
+  line-height: 1;
+  border: 3px solid #f4cf6f;
+  box-shadow:
+    0 0 0 2px rgba(90, 5, 9, 0.65),
+    0 5px 14px rgba(0, 0, 0, 0.45);
   z-index: 3;
 }
 
+.congrats-frame.is-compact .frame-crown {
+  inline-size: 1.75rem;
+  block-size: 1.75rem;
+  font-size: 0.85rem;
+  inset-block-start: -0.72rem;
+}
+
 .frame-avatar-inner {
-  inline-size: 8.2rem;
-  block-size: 8.2rem;
+  inline-size: 8.6rem;
+  block-size: 8.6rem;
   border-radius: 50%;
   overflow: hidden;
-  border: 3.5px solid var(--subisu-navy-950);
-  background: linear-gradient(135deg, var(--subisu-blue-600), var(--subisu-navy-900));
+  border: 3px solid #b57f1b;
+  background: linear-gradient(135deg, var(--cf-bg-mid), var(--cf-bg-bot));
   display: grid;
   place-items: center;
 }
 
+.frame-avatar-inner.has-photo {
+  background: #ffffff;
+}
+
 .congrats-frame.is-compact .frame-avatar-inner {
-  inline-size: 5.8rem;
-  block-size: 5.8rem;
+  inline-size: 6.1rem;
+  block-size: 6.1rem;
 }
 
 .frame-avatar-inner img {
   inline-size: 100%;
   block-size: 100%;
   object-fit: cover;
-  object-position: center 20%;
+  object-position: center 18%;
 }
 
 .frame-initials {
-  font-size: 2.2rem;
+  font-size: 2.3rem;
   font-weight: 800;
   color: #ffffff;
 }
 
 .congrats-frame.is-compact .frame-initials {
-  font-size: 1.65rem;
+  font-size: 1.7rem;
 }
 
-.frame-ribbon {
+/* Folded Metallic Gold Swallowtail Banner Ribbon */
+.frame-ribbon-wrap {
+  position: relative;
+  z-index: 4;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  margin-block-start: -0.9rem;
+  margin-block-start: -1.05rem;
+  padding-inline: 1.15rem;
+  max-inline-size: 100%;
+}
+
+.frame-ribbon-tail {
+  position: absolute;
+  inset-block-start: 0.42rem;
+  inline-size: 1.75rem;
+  block-size: 1.9rem;
+  background: var(--cf-ribbon-back);
+  z-index: 0;
+  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.35);
+}
+
+.tail-left {
+  inset-inline-start: 0.05rem;
+  clip-path: polygon(0 0, 100% 6%, 100% 94%, 0 100%, 34% 50%);
+}
+
+.tail-right {
+  inset-inline-end: 0.05rem;
+  clip-path: polygon(0 6%, 100% 0, 66% 50%, 100% 100%, 0 94%);
+}
+
+.frame-ribbon {
   position: relative;
-  z-index: 4;
-  padding: 0.32rem 1.25rem;
-  border-radius: var(--radius-pill);
-  background: linear-gradient(135deg, #fff0b8, var(--gold-300) 40%, var(--gold-500));
-  color: var(--subisu-navy-950);
-  font-size: 0.69rem;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0.46rem 1.45rem;
+  border-radius: 0.4rem;
+  background: linear-gradient(90deg, var(--cf-ribbon-c) 0%, var(--cf-ribbon-a) 22%, var(--cf-ribbon-b) 50%, var(--cf-ribbon-a) 78%, var(--cf-ribbon-c) 100%);
+  color: var(--cf-ribbon-ink);
+  font-size: 0.84rem;
   font-weight: 900;
-  letter-spacing: 0.1em;
-  border: 2px solid #ffffff;
-  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.36);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  border: 1.5px solid rgba(255, 250, 224, 0.72);
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.4);
+  white-space: nowrap;
 }
 
-.frame-silver-jubilee .frame-ribbon {
-  background: linear-gradient(135deg, #ffffff, #cde4ff 50%, #9fcdff);
-  color: var(--subisu-navy-950);
+.congrats-frame.is-compact .frame-ribbon {
+  font-size: 0.68rem;
+  padding: 0.34rem 1.05rem;
 }
 
+.congrats-frame.is-compact .frame-ribbon-tail {
+  inline-size: 1.3rem;
+  block-size: 1.45rem;
+  inset-block-start: 0.3rem;
+}
+
+/* Typography below ribbon */
 .frame-caption {
   position: relative;
   z-index: 2;
-  margin-block-start: 0.72rem;
+  margin-block-start: 0.85rem;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 0.18rem;
+  gap: 0.22rem;
+  max-inline-size: 92%;
 }
 
 .frame-person-name {
   font-family: var(--font-display);
-  font-size: 1.48rem;
+  font-size: 1.7rem;
   font-weight: 800;
   color: #ffffff;
-  line-height: 1.18;
-  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.38);
+  line-height: 1.15;
+  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.45);
 }
 
 .frame-dept {
-  font-size: 0.8rem;
-  color: var(--subisu-sky-300);
-  font-weight: 600;
+  font-size: 0.92rem;
+  color: var(--cf-sub);
+  font-weight: 500;
+  letter-spacing: 0.01em;
+}
+
+.frame-cat-row {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.38rem;
+  margin-block-start: 0.32rem;
+}
+
+.frame-mini-sprig {
+  inline-size: 0.95rem;
+  block-size: 1.85rem;
+  color: var(--cf-cat);
+  opacity: 0.92;
+  flex-shrink: 0;
 }
 
 .frame-category {
-  font-size: 0.78rem;
-  color: var(--gold-300);
+  font-size: 0.84rem;
+  color: var(--cf-cat);
   font-weight: 700;
-  margin-block-start: 0.12rem;
+  line-height: 1.28;
+  text-wrap: balance;
 }
 
 .frame-sub-pill {
-  margin-block-start: 0.3rem;
+  margin-block-start: 0.48rem;
   display: inline-flex;
   align-items: center;
-  padding: 0.18rem 0.75rem;
+  padding: 0.26rem 1.05rem;
   border-radius: var(--radius-pill);
-  background: rgba(243, 201, 105, 0.18);
-  border: 1px solid rgba(243, 201, 105, 0.55);
-  color: #fff2c6;
-  font-size: 0.72rem;
-  font-weight: 800;
-  letter-spacing: 0.04em;
+  background: var(--cf-pill-bg);
+  border: 1.5px solid var(--cf-pill-border);
+  color: var(--cf-pill-ink);
+  font-size: 0.84rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.28);
 }
 
 .winner-cta-btn {
@@ -2466,21 +2596,21 @@ body.has-video-fullpage {
 }
 
 .frame-modal-left .congrats-frame {
-  padding: clamp(0.95rem, 2vw, 1.25rem) 1rem;
+  padding: clamp(1.1rem, 2.2vw, 1.4rem) 1.15rem clamp(1.05rem, 2vw, 1.35rem);
 }
 
 .frame-modal-left .frame-avatar-inner {
-  inline-size: clamp(5.8rem, 12dvh, 7.6rem);
-  block-size: clamp(5.8rem, 12dvh, 7.6rem);
+  inline-size: clamp(6.1rem, 12.5dvh, 8rem);
+  block-size: clamp(6.1rem, 12.5dvh, 8rem);
 }
 
 .frame-modal-left .frame-laurel-wing {
-  inline-size: clamp(1.7rem, 3vw, 2.15rem);
-  block-size: clamp(3.9rem, 9dvh, 5rem);
+  inline-size: clamp(2.15rem, 3.6vw, 2.75rem);
+  block-size: clamp(5rem, 10.5dvh, 6.5rem);
 }
 
 .frame-modal-left .frame-person-name {
-  font-size: clamp(1.18rem, 2.2vw, 1.42rem);
+  font-size: clamp(1.28rem, 2.4vw, 1.62rem);
 }
 
 .frame-modal-right {
