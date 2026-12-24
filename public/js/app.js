@@ -886,11 +886,14 @@ document.getElementById('exec-grid').addEventListener('click', (e) => {
   if (ex) openExecModal(ex, false);
 });
 
-// Award Categories, Nominees & Winners
+// Award Categories, Nominees & Winners (publicly display only cards published by admin)
 function renderAwards() {
-  const all = state.awardCategories || [];
+  const all = (state.awardCategories || []).filter(
+    (c) => Boolean((c.winnerPublished && c.winner) || (c.nomineesPublished && c.nominees && c.nominees.length > 0))
+  );
   const winnersCount = all.filter((c) => c.winner).length;
-  document.getElementById('awards-published-badge').textContent = `${winnersCount} / ${all.length} Winners Unveiled`;
+  const totalCount = Math.max(Number(state.stats?.totalCategories || 0), all.length);
+  document.getElementById('awards-published-badge').textContent = `${winnersCount} / ${totalCount} Winners Unveiled`;
 
   // Detect newly unveiled winners after initial load for live confetti!
   const curWinnerIds = new Set(all.filter((c) => c.winner).map((c) => c.id));
@@ -924,7 +927,9 @@ function renderAwards() {
 
   const grid = document.getElementById('awards-grid');
   if (!filtered.length) {
-    grid.innerHTML = `<div class="empty-state" style="grid-column:1/-1;"><div class="empty-icon">🏆</div><h3>No matching awards yet</h3><p>Try another filter or wait for the next live announcement!</p></div>`;
+    grid.innerHTML = all.length
+      ? `<div class="empty-state" style="grid-column:1/-1;"><div class="empty-icon">🏆</div><h3>No matching awards</h3><p>Try another filter or search term.</p></div>`
+      : `<div class="empty-state" style="grid-column:1/-1;"><div class="empty-icon">🏆</div><h3>Awards unveiling soon</h3><p>Nominees and winners will appear here as soon as our organizing committee publishes them live.</p></div>`;
     return;
   }
 

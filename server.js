@@ -570,6 +570,7 @@ function buildPublicState() {
               ? c.winner
               : null
         }))
+        .filter((c) => Boolean(c.winner || (c.nomineesPublished && c.nominees.length > 0)))
     : [];
 
   const serviceGroups = isSecActive('serviceAwards')
